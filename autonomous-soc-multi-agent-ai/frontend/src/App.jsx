@@ -1,0 +1,365 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createAlert,
+  getAiStatus,
+  getAlerts,
+  getStats,
+  investigateAlert,
+} from "./services/api";
+
+const emptyStats = {
+  total_alerts: 0,
+  high: 0,
+  critical: 0,
+  medium: 0,
+  investigated: 0,
+};
+
+const priorityClass = (priority) => `priority priority-${priority.toLowerCase()}`;
+
+function App() {
+  const sourceInputRef = useRef(null);
+  const [stats, setStats] = useState(emptyStats);
+  const [alerts, setAlerts] = useState([]);
+  const [aiStatus, setAiStatus] = useState(null);
+  const [source, setSource] = useState("manual");
+  const [message, setMessage] = useState("");
+  const [selectedInvestigation, setSelectedInvestigation] = useState(null);
+  const [isInvestigationOpen, setIsInvestigationOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [investigatingId, setInvestigatingId] = useState(null);
+  const [error, setError] = useState("");
+
+  const updateSpotlight = (event) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty("--spot-x", `${event.clientX - bounds.left}px`);
+    event.currentTarget.style.setProperty("--spot-y", `${event.clientY - bounds.top}px`);
+    event.currentTarget.style.setProperty("--spot-opacity", "1");
+  };
+
+  const clearSpotlight = (event) => {
+    event.currentTarget.style.setProperty("--spot-opacity", "0");
+  };
+
+  const refresh = useCallback(async () => {
+    setError("");
+    try {
+      const [nextStats, nextAlerts, nextAiStatus] = await Promise.all([
+        getStats(),
+        getAlerts(),
+        getAiStatus(),
+      ]);
+      setStats(nextStats);
+      setAlerts(nextAlerts);
+      setAiStatus(nextAiStatus);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const submitAlert = async (event) => {
+    event.preventDefault();
+    if (!message.trim()) return;
+
+    setSubmitting(true);
+    setError("");
+    try {
+      await createAlert({ source: source.trim() || "manual", raw_message: message.trim() });
+      setMessage("");
+      await refresh();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const runInvestigation = async (alertId) => {
+    setInvestigatingId(alertId);
+    setError("");
+    try {
+      const result = await investigateAlert(alertId);
+      setSelectedInvestigation(result);
+      setIsInvestigationOpen(true);
+      await refresh();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setInvestigatingId(null);
+    }
+  };
+
+  const sortedAlerts = useMemo(
+    () => [...alerts].sort((left, right) => right.id - left.id),
+    [alerts],
+  );
+
+  return (
+    <div className="app-shell">
+      <div className="ambient-glow ambient-glow-one" />
+      <div className="ambient-glow ambient-glow-two" />
+      <header className="topbar">
+        <div>
+          <p className="eyebrow">Security Operations Center</p>
+          <h1>Autonomous SOC</h1>
+        </div>
+        <div className="system-state">
+          <span className={`status-dot ${aiStatus?.enabled ? "online" : ""}`} />
+          Ollama {aiStatus?.enabled ? "enabled" : "offline / rule-based mode"}
+        </div>
+      </header>
+
+      <main className="content">
+        {error && <div className="error-banner">{error}</div>}
+
+        <section className="stats-grid" aria-label="SOC summary">
+          <StatCard label="Total alerts" value={stats.total_alerts} onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight} />
+          <StatCard label="Critical" value={stats.critical} tone="critical" onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight} />
+          <StatCard label="High priority" value={stats.high} tone="high" onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight} />
+          <StatCard label="Medium priority" value={stats.medium} tone="medium" onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight} />
+          <StatCard label="Investigated" value={stats.investigated} tone="success" onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight} />
+        </section>
+
+        <section className="workspace-grid">
+          <div className="panel spotlight-panel" onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight}>
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">Manual testing</p>
+                  <h2>Submit a manual alert</h2>
+              </div>
+              <button
+                className="panel-icon"
+                type="button"
+                aria-label="Start a manual alert"
+                onClick={() => sourceInputRef.current?.focus()}
+              >
+                +
+              </button>
+            </div>
+            <form onSubmit={submitAlert} className="alert-form">
+              <label>
+                Alert source
+                <input
+                  ref={sourceInputRef}
+                  value={source}
+                  onChange={(event) => setSource(event.target.value)}
+                  placeholder="e.g. firewall-monitor"
+                />
+              </label>
+              <label>
+                Raw alert message
+                <textarea
+                  value={message}
+                  onChange={(event) => setMessage(event.target.value)}
+                  placeholder="Failed SSH login for admin from suspicious IP..."
+                  rows="6"
+                  required
+                />
+              </label>
+              <button className="primary-button" type="submit" disabled={submitting}>
+                {submitting ? "Analyzing..." : "Analyze manual alert"}
+              </button>
+            </form>
+          </div>
+
+          <div className="panel investigation-panel spotlight-panel" onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight}>
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">Explainable response</p>
+                <h2>Investigation result</h2>
+              </div>
+              {selectedInvestigation && (
+                <span className={priorityClass(selectedInvestigation.risk_level)}>
+                  {selectedInvestigation.risk_level}
+                </span>
+              )}
+            </div>
+            {selectedInvestigation ? (
+              <div className="result-preview">
+                <InvestigationResult result={selectedInvestigation} compact />
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => setIsInvestigationOpen(true)}
+                >
+                  Open full result
+                </button>
+              </div>
+            ) : (
+              <div className="empty-state">
+                Select <strong>Investigate</strong> on an alert to view the agent findings,
+                verdict, recommendation, and collected evidence.
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="panel alerts-panel spotlight-panel" onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight}>
+          <div className="panel-heading">
+            <div>
+              <p className="eyebrow">Live queue</p>
+              <h2>Alert triage queue</h2>
+            </div>
+            <button className="secondary-button" type="button" onClick={refresh}>
+              Refresh
+            </button>
+          </div>
+          {loading ? (
+            <div className="empty-state">Loading alerts...</div>
+          ) : sortedAlerts.length === 0 ? (
+            <div className="empty-state">
+              No alerts yet. Submit a manual alert or send one from Wazuh to begin triage.
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Alert</th>
+                    <th>Classification</th>
+                    <th>Confidence</th>
+                    <th>Status</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedAlerts.map((alert) => (
+                    <tr key={alert.id}>
+                      <td>
+                        <div className="alert-title">{alert.source}</div>
+                        <div className="alert-message">{alert.raw_message}</div>
+                        <div className="alert-reason">{alert.reason}</div>
+                      </td>
+                      <td>
+                        <div>{alert.alert_type}</div>
+                        <span className={priorityClass(alert.priority)}>{alert.priority}</span>
+                      </td>
+                      <td>{Math.round(alert.confidence * 100)}%</td>
+                      <td>
+                        <span className={`status-pill status-${alert.status}`}>{alert.status}</span>
+                      </td>
+                      <td className="action-cell">
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          onClick={() => runInvestigation(alert.id)}
+                          disabled={investigatingId === alert.id}
+                        >
+                          {investigatingId === alert.id ? "Running..." : "Investigate"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </main>
+      {isInvestigationOpen && selectedInvestigation && (
+        <InvestigationModal
+          result={selectedInvestigation}
+          onClose={() => setIsInvestigationOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function StatCard({ label, value, tone = "", onMouseMove, onMouseLeave }) {
+  return (
+    <div className={`stat-card spotlight-panel ${tone}`} onMouseMove={onMouseMove} onMouseLeave={onMouseLeave}>
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
+function downloadInvestigation(result) {
+  const content = [
+    "AUTONOMOUS SOC - INVESTIGATION REPORT",
+    "",
+    `Verdict: ${result.verdict.replaceAll("_", " ")}`,
+    `Risk level: ${result.risk_level}`,
+    `Summary: ${result.summary}`,
+    `Recommendation: ${result.recommendation}`,
+    "",
+    "Evidence:",
+    ...result.evidence.map((item) => `- ${item}`),
+  ].join("\n");
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `soc-investigation-${result.alert?.id ?? "report"}.txt`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function InvestigationModal({ result, onClose }) {
+  return (
+    <div className="modal-backdrop" role="presentation" onClick={onClose}>
+      <section
+        className="investigation-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="investigation-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="modal-heading">
+          <div>
+            <p className="eyebrow">Investigation report</p>
+            <h2 id="investigation-title">Security analysis result</h2>
+          </div>
+          <button className="close-button" type="button" onClick={onClose} aria-label="Close result">
+            ×
+          </button>
+        </div>
+        <InvestigationResult result={result} />
+        <div className="modal-actions">
+          <button className="secondary-button" type="button" onClick={() => downloadInvestigation(result)}>
+            Download result
+          </button>
+          <button className="primary-button" type="button" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function InvestigationResult({ result, compact = false }) {
+  return (
+    <div className="investigation-result">
+      <div className="verdict-box">
+        <span>Verdict</span>
+        <strong className={`verdict-${result.verdict.toLowerCase()}`}>
+          {result.verdict.replaceAll("_", " ")}
+        </strong>
+      </div>
+      <p>{result.summary}</p>
+      {!compact && <div className="result-section">
+        <span className="result-label">Recommendation</span>
+        <p>{result.recommendation}</p>
+      </div>}
+      {!compact && <div className="result-section">
+        <span className="result-label">Evidence</span>
+        <ul>
+          {result.evidence.map((item, index) => (
+            <li key={`${item}-${index}`}>{item}</li>
+          ))}
+        </ul>
+      </div>}
+    </div>
+  );
+}
+
+export default App;

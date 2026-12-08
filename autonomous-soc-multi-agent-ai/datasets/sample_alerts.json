@@ -1,0 +1,14 @@
+[
+  {
+    "source": "security-monitor",
+    "raw_message": "Failed SSH login for admin: 47 attempts from suspicious IP"
+  },
+  {
+    "source": "web-monitor",
+    "raw_message": "Possible SQL injection detected in web request: UNION SELECT"
+  },
+  {
+    "source": "endpoint-monitor",
+    "raw_message": "Routine system notice: scheduled service restarted"
+  }
+]
