@@ -19,6 +19,28 @@ class SLMTriageService:
     patterns = [
 
         (
+            r"\b(?:scheduled task|cron job|startup entry|service installation)\b",
+            "Suspicious Persistence",
+            "HIGH",
+            0.88
+        ),
+
+        (
+            r"\b(?:data exfiltration|exfiltrated data|unusual outbound "
+            r"(?:data )?(?:transfer|upload)|large outbound transfer)\b",
+            "Potential Data Exfiltration",
+            "HIGH",
+            0.89
+        ),
+
+        (
+            r"\b(?:phishing|credential harvesting|suspicious email attachment)\b",
+            "Phishing",
+            "HIGH",
+            0.90
+        ),
+
+        (
             r"(failed|failure).*(ssh|login|authentication)"
             r"|ssh.*(failed|attempt)",
             "Brute Force",

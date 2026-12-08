@@ -15,10 +15,14 @@ def ollama_generate(prompt: str) -> str | None:
                 "prompt": prompt,
                 "stream": False,
             },
-            timeout=20,
+            timeout=60,
         )
         response.raise_for_status()
-        generated = response.json().get("response")
+        payload = response.json()
+        if not isinstance(payload, dict):
+            return None
+
+        generated = payload.get("response")
         return generated.strip() if isinstance(generated, str) else None
     except (httpx.HTTPError, ValueError):
         return None
@@ -46,6 +50,25 @@ async def ollama_health():
 
             response.raise_for_status()
 
+            payload = response.json()
+            if not isinstance(payload, dict):
+                raise ValueError("Invalid response from Ollama model list.")
+
+            models = payload.get("models", [])
+            if not isinstance(models, list):
+                raise ValueError("Invalid model list from Ollama.")
+
+            available_models = {
+                model.get("name")
+                for model in models
+                if isinstance(model, dict)
+            }
+            if settings.ollama_model not in available_models:
+                return {
+                    "enabled": True,
+                    "status": "model_missing",
+                    "model": settings.ollama_model,
+                }
 
             return {
 
@@ -57,7 +80,7 @@ async def ollama_health():
             }
 
 
-    except Exception as exc:
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
 
         return {
 

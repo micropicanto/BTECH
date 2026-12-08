@@ -16,6 +16,8 @@ const emptyStats = {
 };
 
 const priorityClass = (priority) => `priority priority-${priority.toLowerCase()}`;
+const modelExplanationPrefix =
+  "Model explanation (AI-generated, not independently verified): ";
 
 function App() {
   const sourceInputRef = useRef(null);
@@ -111,8 +113,14 @@ function App() {
           <h1>Autonomous SOC</h1>
         </div>
         <div className="system-state">
-          <span className={`status-dot ${aiStatus?.enabled ? "online" : ""}`} />
-          Ollama {aiStatus?.enabled ? "enabled" : "offline / rule-based mode"}
+          <span className={`status-dot ${aiStatus?.status === "available" ? "online" : ""}`} />
+          {aiStatus?.status === "available"
+            ? `Ollama available (${aiStatus.model})`
+            : aiStatus?.status === "model_missing"
+              ? `Ollama model missing (${aiStatus.model})`
+              : aiStatus?.enabled
+                ? "Ollama unavailable"
+                : "Ollama disabled / rule-based mode"}
         </div>
       </header>
 
@@ -283,6 +291,12 @@ function StatCard({ label, value, tone = "", onMouseMove, onMouseLeave }) {
 }
 
 function downloadInvestigation(result) {
+  const modelExplanation = result.evidence.find((item) =>
+    item.startsWith(modelExplanationPrefix)
+  );
+  const evidence = result.evidence.filter(
+    (item) => !item.startsWith(modelExplanationPrefix)
+  );
   const content = [
     "AUTONOMOUS SOC - INVESTIGATION REPORT",
     "",
@@ -291,8 +305,18 @@ function downloadInvestigation(result) {
     `Summary: ${result.summary}`,
     `Recommendation: ${result.recommendation}`,
     "",
-    "Evidence:",
-    ...result.evidence.map((item) => `- ${item}`),
+    `Alert source: ${result.alert?.source ?? "unknown"}`,
+    `Submitted alert text (not independently verified): ${result.alert?.raw_message ?? "Unavailable"}`,
+    "",
+    ...(modelExplanation
+      ? [
+          "AI assessment (not independently verified):",
+          modelExplanation.slice(modelExplanationPrefix.length),
+          "",
+        ]
+      : []),
+    "Alert-text observations and rule-based findings (not independently verified):",
+    ...evidence.map((item) => `- ${item}`),
   ].join("\n");
   const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -337,6 +361,13 @@ function InvestigationModal({ result, onClose }) {
 }
 
 function InvestigationResult({ result, compact = false }) {
+  const modelExplanation = result.evidence.find((item) =>
+    item.startsWith(modelExplanationPrefix)
+  );
+  const evidence = result.evidence.filter(
+    (item) => !item.startsWith(modelExplanationPrefix)
+  );
+
   return (
     <div className="investigation-result">
       <div className="verdict-box">
@@ -350,10 +381,20 @@ function InvestigationResult({ result, compact = false }) {
         <span className="result-label">Recommendation</span>
         <p>{result.recommendation}</p>
       </div>}
+      {!compact && result.alert && <div className="result-section">
+        <span className="result-label">Submitted alert (not independently verified)</span>
+        <p>{result.alert.raw_message}</p>
+      </div>}
+      {!compact && modelExplanation && <div className="result-section">
+        <span className="result-label">AI assessment (not independently verified)</span>
+        <p>{modelExplanation.slice(modelExplanationPrefix.length)}</p>
+      </div>}
       {!compact && <div className="result-section">
-        <span className="result-label">Evidence</span>
+        <span className="result-label">
+          Alert-text observations, rule-based findings, and coverage limitations
+        </span>
         <ul>
-          {result.evidence.map((item, index) => (
+          {evidence.map((item, index) => (
             <li key={`${item}-${index}`}>{item}</li>
           ))}
         </ul>

@@ -62,6 +62,9 @@ def _investigate_alert(db: Session, alert: Alert) -> InvestigationRead:
         alert.raw_message,
         alert.alert_type,
         alert.priority,
+        source=alert.source,
+        confidence=alert.confidence,
+        triage_reason=alert.reason,
     )
     incident = Incident(
         alert_id=alert.id,
