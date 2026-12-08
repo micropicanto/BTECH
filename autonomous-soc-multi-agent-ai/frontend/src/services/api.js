@@ -1,5 +1,12 @@
+const configuredApiBase = (import.meta.env.VITE_API_BASE_URL || "").trim();
+const apiBase = configuredApiBase
+  ? (configuredApiBase.startsWith("http")
+      ? configuredApiBase.replace(/\/$/, "")
+      : `https://${configuredApiBase.replace(/\/$/, "")}`)
+  : "";
+
 const apiRequest = async (path, options = {}) => {
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(`${apiBase}/api${path}`, {
     headers: {
       "Content-Type": "application/json",
       ...(options.headers || {}),
@@ -35,3 +42,6 @@ export const investigateAlert = (alertId) =>
   apiRequest(`/alerts/${alertId}/investigate`, {
     method: "POST",
   });
+
+export const getAlertInvestigation = (alertId) =>
+  apiRequest(`/alerts/${alertId}/investigation`);

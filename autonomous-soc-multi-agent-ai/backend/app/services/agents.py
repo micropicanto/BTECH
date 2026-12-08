@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 import json
+import ipaddress
+import re
 
 from app.services.ollama import ollama_generate
 
@@ -68,16 +70,33 @@ class ThreatIntelligenceAgent:
     name = "Threat Intelligence Agent"
 
     def run(self, message):
+        ipv4_matches = re.findall(
+            r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])",
+            message,
+        )
+        valid_ips = []
+        for candidate in ipv4_matches:
+            try:
+                valid_ips.append(str(ipaddress.ip_address(candidate)))
+            except ValueError:
+                continue
 
+        evidence = []
+        if valid_ips:
+            evidence.append(
+                "Extracted IP indicators from the submitted text: "
+                + ", ".join(dict.fromkeys(valid_ips))
+            )
+        evidence.append(
+            "Coverage limitation: external CTI provider is not configured."
+        )
         return AgentFinding(
             agent=self.name,
             finding=(
-                "CTI enrichment adapter executed; "
-                "no external provider is configured in the MVP."
+                "Local indicator extraction completed; "
+                "no external provider is configured."
             ),
-            evidence=[
-                "Coverage limitation: external CTI provider is not configured."
-            ]
+            evidence=evidence
         )
 
 

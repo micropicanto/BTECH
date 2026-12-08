@@ -17,3 +17,39 @@ def test_health():
 
 
     assert response.json()["status"] == "ok"
+
+
+def test_create_and_investigate_alert():
+    created = client.post(
+        "/api/alerts",
+        json={
+            "source": "api-test",
+            "raw_message": "Failed SSH login for admin from 192.0.2.44",
+        },
+    )
+    assert created.status_code == 200
+    alert = created.json()
+    assert alert["alert_type"] == "Brute Force"
+
+    investigated = client.post(f"/api/alerts/{alert['id']}/investigate")
+    assert investigated.status_code == 200
+    result = investigated.json()
+    assert result["verdict"] == "LIKELY_MALICIOUS"
+    assert any("192.0.2.44" in item for item in result["evidence"])
+
+    retrieved = client.get(f"/api/alerts/{alert['id']}/investigation")
+    assert retrieved.status_code == 200
+    assert retrieved.json()["verdict"] == "LIKELY_MALICIOUS"
+
+
+def test_alert_validation_rejects_blank_message():
+    response = client.post(
+        "/api/alerts",
+        json={"source": "api-test", "raw_message": "   "},
+    )
+    assert response.status_code == 422
+
+
+def test_missing_alert_investigation_returns_not_found():
+    response = client.get("/api/alerts/999999/investigation")
+    assert response.status_code == 404

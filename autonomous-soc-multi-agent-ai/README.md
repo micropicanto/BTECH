@@ -34,6 +34,16 @@ Open <http://127.0.0.1:5173>. Vite proxies `/api` requests to the backend on por
 
 The current investigation pipeline is rule-based and explainable. Ollama status is surfaced in the dashboard, while external threat-intelligence enrichment remains an integration point.
 
+## Render deployment
+
+A `render.yaml` Blueprint is included at the repository root. It deploys:
+
+- The FastAPI backend with a 1 GB persistent SQLite disk.
+- The React dashboard as a static site.
+- A generated Wazuh webhook secret stored in Render.
+
+Before deploying, push the repository to GitHub and create the Blueprint in Render. Ollama is disabled in the blueprint because a local Ollama instance is not reachable from a hosted backend. To enable hosted Ollama, set `OLLAMA_ENABLED=true` and point `OLLAMA_BASE_URL` at an accessible HTTPS Ollama endpoint.
+
 ## Autonomous Wazuh + local model demo
 
 1. Copy `backend/.env.example` to `backend/.env` and set `WAZUH_WEBHOOK_TOKEN` to a private demo value.

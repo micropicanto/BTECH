@@ -15,6 +15,7 @@ from app.models.incident import Incident
 from app.schemas.alert import (
     AlertCreate,
     AlertRead,
+    IncidentRead,
     InvestigationRead
 )
 
@@ -193,6 +194,42 @@ def investigate(
 
 
     return _investigate_alert(db, alert)
+
+
+@router.get(
+    "/alerts/{alert_id}/investigation",
+    response_model=IncidentRead,
+)
+def get_investigation(
+    alert_id: int,
+    db: Session = Depends(get_db),
+):
+    alert = db.get(Alert, alert_id)
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+
+    incident = db.scalar(
+        select(Incident)
+        .where(Incident.alert_id == alert_id)
+        .order_by(Incident.id.desc())
+    )
+    if not incident:
+        raise HTTPException(status_code=404, detail="Investigation not found")
+
+    evidence = json.loads(incident.evidence)
+    if not isinstance(evidence, list):
+        evidence = []
+
+    return IncidentRead(
+        id=incident.id,
+        alert_id=incident.alert_id,
+        verdict=incident.verdict,
+        risk_level=incident.risk_level,
+        summary=incident.summary,
+        recommendation=incident.recommendation,
+        evidence=evidence,
+        created_at=incident.created_at,
+    )
 
 
 @router.get(
