@@ -1,10 +1,13 @@
+from datetime import timezone
 import json
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 
 from sqlalchemy.orm import Session
+from pydantic import BaseModel
 
 from app.db.database import get_db
 
@@ -39,6 +42,11 @@ router = APIRouter()
 triage = SLMTriageService()
 
 orchestrator = Orchestrator()
+
+
+class LocalDataImport(BaseModel):
+    alerts: list[AlertRead]
+    incidents: list[IncidentRead]
 
 
 def _create_alert(db: Session, source: str, raw_message: str) -> Alert:
@@ -284,4 +292,143 @@ def dashboard_stats(
         "medium": medium,
 
         "investigated": investigated
+    }
+
+
+@router.post("/admin/local-data-import")
+def import_local_data(
+    payload: LocalDataImport,
+    db: Session = Depends(get_db),
+):
+    excluded_sources = {"api-test", "validation-test", "live-verification"}
+    if not payload.alerts or len(payload.alerts) > 100:
+        raise HTTPException(status_code=422, detail="Invalid alert batch size")
+    if len(payload.incidents) > 500:
+        raise HTTPException(status_code=422, detail="Invalid investigation batch size")
+    if any(alert.source in excluded_sources for alert in payload.alerts):
+        raise HTTPException(status_code=422, detail="Test alerts cannot be imported")
+
+    source_alert_ids = {alert.id for alert in payload.alerts}
+    if any(incident.alert_id not in source_alert_ids for incident in payload.incidents):
+        raise HTTPException(status_code=422, detail="Investigation references an unknown alert")
+
+    def timestamp_key(value):
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
+    alert_key = lambda source, raw_message, created_at: (
+        source,
+        raw_message,
+        timestamp_key(created_at),
+    )
+    existing_alerts = db.scalars(select(Alert)).all()
+    alerts_by_key = {
+        alert_key(alert.source, alert.raw_message, alert.created_at): alert
+        for alert in existing_alerts
+    }
+
+    local_alerts: dict[int, Alert] = {}
+    alerts_imported = 0
+    incidents_imported = 0
+
+    try:
+        for item in payload.alerts:
+            key = alert_key(item.source, item.raw_message, item.created_at)
+            alert = alerts_by_key.get(key)
+            if alert is None:
+                alert = Alert(
+                    source=item.source,
+                    raw_message=item.raw_message,
+                    alert_type=item.alert_type,
+                    priority=item.priority,
+                    confidence=item.confidence,
+                    status=item.status,
+                    reason=item.reason,
+                    created_at=item.created_at,
+                )
+                db.add(alert)
+                alerts_by_key[key] = alert
+                alerts_imported += 1
+            local_alerts[item.id] = alert
+
+        db.flush()
+        alert_id_map = {
+            local_id: alert.id
+            for local_id, alert in local_alerts.items()
+        }
+
+        target_alert_ids = set(alert_id_map.values())
+        existing_incidents = db.scalars(
+            select(Incident).where(Incident.alert_id.in_(target_alert_ids))
+        ).all()
+
+        def incident_key(
+            alert_id,
+            verdict,
+            risk_level,
+            summary,
+            recommendation,
+            evidence,
+            created_at,
+        ):
+            return (
+                alert_id,
+                verdict,
+                risk_level,
+                summary,
+                recommendation,
+                evidence,
+                timestamp_key(created_at),
+            )
+
+        incidents_by_key = {
+            incident_key(
+                incident.alert_id,
+                incident.verdict,
+                incident.risk_level,
+                incident.summary,
+                incident.recommendation,
+                incident.evidence,
+                incident.created_at,
+            )
+            for incident in existing_incidents
+        }
+
+        for item in payload.incidents:
+            target_alert_id = alert_id_map[item.alert_id]
+            evidence = json.dumps(item.evidence, separators=(",", ":"))
+            key = incident_key(
+                target_alert_id,
+                item.verdict,
+                item.risk_level,
+                item.summary,
+                item.recommendation,
+                evidence,
+                item.created_at,
+            )
+            if key not in incidents_by_key:
+                db.add(
+                    Incident(
+                        alert_id=target_alert_id,
+                        verdict=item.verdict,
+                        risk_level=item.risk_level,
+                        summary=item.summary,
+                        recommendation=item.recommendation,
+                        evidence=evidence,
+                        created_at=item.created_at,
+                    )
+                )
+                incidents_by_key.add(key)
+                incidents_imported += 1
+
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+
+    return {
+        "alerts_imported": alerts_imported,
+        "investigations_imported": incidents_imported,
+        "alert_id_map": alert_id_map,
     }
