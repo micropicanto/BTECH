@@ -53,3 +53,14 @@ def test_alert_validation_rejects_blank_message():
 def test_missing_alert_investigation_returns_not_found():
     response = client.get("/api/alerts/999999/investigation")
     assert response.status_code == 404
+
+
+def test_wazuh_webhook_fails_closed_without_token(monkeypatch):
+    from app.api import routes
+
+    monkeypatch.setattr(routes.settings, "wazuh_webhook_token", "")
+    response = client.post(
+        "/api/integrations/wazuh/webhook",
+        json={"full_log": "Test alert"},
+    )
+    assert response.status_code == 503

@@ -122,7 +122,12 @@ def wazuh_webhook(
     db: Session = Depends(get_db),
     x_wazuh_token: str | None = Header(default=None),
 ):
-    if settings.wazuh_webhook_token and x_wazuh_token != settings.wazuh_webhook_token:
+    if not settings.wazuh_webhook_token:
+        raise HTTPException(
+            status_code=503,
+            detail="Wazuh webhook is not configured",
+        )
+    if x_wazuh_token != settings.wazuh_webhook_token:
         raise HTTPException(status_code=401, detail="Invalid Wazuh webhook token")
 
     rule = payload.get("rule") or {}

@@ -34,15 +34,17 @@ Open <http://127.0.0.1:5173>. Vite proxies `/api` requests to the backend on por
 
 The current investigation pipeline is rule-based and explainable. Ollama status is surfaced in the dashboard, while external threat-intelligence enrichment remains an integration point.
 
-## Render deployment
+## Vercel deployment
 
-A `render.yaml` Blueprint is included at the repository root. It deploys:
+Deploy the backend and dashboard as separate Vercel projects from this repository:
 
-- The FastAPI backend with a 1 GB persistent SQLite disk.
-- The React dashboard as a static site.
-- A generated Wazuh webhook secret stored in Render.
+1. Create a Neon PostgreSQL database and copy its pooled connection string. Keep it private.
+2. Create a Vercel project with the root directory `autonomous-soc-multi-agent-ai/backend`. Vercel detects the FastAPI application from `index.py`; add `DATABASE_URL` and `WAZUH_WEBHOOK_TOKEN` as environment variables. Set `CORS_ORIGINS` to the dashboard's exact `https://...vercel.app` origin.
+3. Deploy the backend and note its Vercel URL.
+4. Create another Vercel project with root directory `autonomous-soc-multi-agent-ai/frontend`. Add `VITE_API_BASE_URL` with the backend origin (for example, `https://your-api.vercel.app`) and deploy.
+5. Update the backend's `CORS_ORIGINS` with the dashboard's exact URL, then redeploy the backend.
 
-Before deploying, push the repository to GitHub and create the Blueprint in Render. Ollama is disabled in the blueprint because a local Ollama instance is not reachable from a hosted backend. To enable hosted Ollama, set `OLLAMA_ENABLED=true` and point `OLLAMA_BASE_URL` at an accessible HTTPS Ollama endpoint.
+Vercel's filesystem is temporary, so the backend refuses to start there with SQLite. Use Neon PostgreSQL via `DATABASE_URL` for persistent alerts and investigations. Ollama is disabled by default; enable it only when the backend can reach a hosted Ollama-compatible HTTPS endpoint. A local Ollama server is not reachable from Vercel. Configure Wazuh to send alerts to `https://your-api.vercel.app/api/integrations/wazuh/webhook` and set the matching `X-Wazuh-Token` secret in Wazuh and Vercel.
 
 ## Autonomous Wazuh + local model demo
 
