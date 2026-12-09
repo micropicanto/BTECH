@@ -285,4 +285,3 @@ def dashboard_stats(
 
         "investigated": investigated
     }
-
