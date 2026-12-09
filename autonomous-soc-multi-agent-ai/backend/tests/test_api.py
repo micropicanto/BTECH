@@ -1,4 +1,22 @@
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
+
+from app.db import database
+
+
+test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+database.engine = test_engine
+database.SessionLocal = sessionmaker(
+    bind=test_engine,
+    autocommit=False,
+    autoflush=False,
+)
 
 from app.main import app
 
@@ -17,6 +35,16 @@ def test_health():
 
 
     assert response.json()["status"] == "ok"
+
+
+def test_swagger_docs_and_openapi_are_available_under_api_prefix():
+    docs = client.get("/api/docs")
+    assert docs.status_code == 200
+    assert "swagger-ui" in docs.text
+
+    schema = client.get("/api/openapi.json")
+    assert schema.status_code == 200
+    assert "/api/health" in schema.json()["paths"]
 
 
 def test_create_and_investigate_alert():

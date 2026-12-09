@@ -11,7 +11,7 @@ cd backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-API documentation is available at <http://127.0.0.1:8000/docs>.
+API documentation is available at <http://127.0.0.1:8000/api/docs>.
 
 ### Frontend
 
