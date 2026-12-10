@@ -128,7 +128,12 @@ def test_create_and_investigate_alert():
     investigated = client.post(f"/api/alerts/{alert['id']}/investigate")
     assert investigated.status_code == 200
     result = investigated.json()
-    assert result["verdict"] == "LIKELY_MALICIOUS"
+    assert result["verdict"] == "REQUIRES_REVIEW"
+    assert result["risk_level"] == "MEDIUM"
+    assert result["orchestration_engine"] == "langgraph"
+    assert result["human_review_required"] is True
+    assert result["graph_path"][0] == "Log Analysis Agent"
+    assert result["execution_trace"][0]["status"] == "completed"
     assert any("192.0.2.44" in item for item in result["evidence"])
     assert result["ai_provider"] == "none"
     assert result["investigation_mode"] == "rule_based"
@@ -136,7 +141,10 @@ def test_create_and_investigate_alert():
 
     retrieved = client.get(f"/api/alerts/{alert['id']}/investigation")
     assert retrieved.status_code == 200
-    assert retrieved.json()["verdict"] == "LIKELY_MALICIOUS"
+    assert retrieved.json()["verdict"] == "REQUIRES_REVIEW"
+    assert retrieved.json()["investigation_id"] == result["investigation_id"]
+    assert retrieved.json()["orchestration_engine"] == "langgraph"
+    assert retrieved.json()["execution_trace"] == result["execution_trace"]
     assert retrieved.json()["ai_provider"] == "none"
     assert retrieved.json()["inference_status"] == "disabled"
 

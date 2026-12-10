@@ -30,7 +30,7 @@ Open <http://127.0.0.1:5173>. Vite proxies `/api` requests to the backend on por
 1. Enter an alert source and raw security message.
 2. Select **Analyze alert** to persist it and run the separate CPU SLM triage.
 3. Review the predicted category, risk severity, uncalibrated classifier score, alternatives, and routing reason.
-4. Select **Investigate** to run the existing investigation workflow and, when configured, add Groq GPT-OSS 20B structured analysis.
+4. Select **Investigate** to run the LangGraph investigation workflow and, when configured, add Groq GPT-OSS 20B structured analysis.
 
 The cloud investigation model is separate from the lightweight SLM triage layer. GroqCloud's free tier uses `openai/gpt-oss-20b` by default; Ollama with `qwen2.5:3b` remains an optional local provider. AI failures, missing credentials, rate limits, invalid model output, and timeouts preserve the rule-based investigation. Alert content is treated as untrusted data, credentials and email addresses are redacted before inference, model output is schema-validated, and the model has no tools or ability to perform response actions.
 
@@ -72,6 +72,18 @@ Set these backend environment variables:
 
 The dashboard reports the selected provider and model, configuration state, and the last persisted inference outcome. Configuration alone is not proof of successful inference; a successful synthetic investigation is needed to verify the provider.
 
+## Phase 3: LangGraph multi-agent investigation
+
+The investigation uses the official `langgraph==1.3.1` `StateGraph` API. A compiled request-scoped graph executes Log Analysis, local Threat Intelligence extraction, Related Event capability reporting, triage-aware Investigation routing, optional LLM Reasoning, Risk Assessment, Report Generation, and advisory Decision/Response Recommendations. The actual compiled graph is exported in [`docs/investigation-graph.mmd`](docs/investigation-graph.mmd).
+
+The graph state keeps submitted alert content and local observations separate from AI hypotheses, missing information, uncertainty, risk, and recommendations. It contains identifiers and bounded triage metadata only; it does not contain credentials, database connections, or checkpoint state. The Groq/Ollama provider remains the existing validated inference layer, and the graph makes at most one LLM call per investigation. Provider failures retain rule-based findings. The SLM's initial priority does not determine the final verdict: investigations remain `REQUIRES_REVIEW` until an analyst verifies them. Investigation risk is reported separately, and critical text indicators can raise risk and route an alert without confirming malicious activity.
+
+Automatic investigation follows the existing Wazuh routing policy; sufficiently supported low-risk alerts can take the compiled rule-based route without an LLM call. Every alert remains stored and manually investigable, and the dashboard's **Investigate** action is an analyst override. Threat Intelligence currently performs local IP extraction only; there is no external CTI source or cross-event correlation. Related-event and external CTI coverage limitations are explicit in the saved execution trace. Recommendations are advisory and no response action is executed.
+
+Each new incident stores its LangGraph engine, generated investigation ID, executed path, sanitized node trace, final-risk rationale, and human-review requirement through additive migration `0003_langgraph_execution_trace`. Historical incidents remain unchanged and have no inferred LangGraph trace. Execution is synchronous, request-scoped, bounded by the existing 60-second Vercel function limit and a 16-step LangGraph recursion limit; durable checkpoint/resume is not implemented. No new environment variables, LangSmith account, or paid service are required.
+
+The report UI and downloadable text report include the actual node status (`completed`, `skipped`, `unavailable`, or `failed`), elapsed time, selected route, and sanitized failure type. A skipped LLM node is recorded only when the graph's conditional edge takes the rule-based path.
+
 ## Vercel deployment
 
 The repository-root `vercel.json` deploys the FastAPI backend and React dashboard as two services in one Vercel project. `/api/*` routes to the backend; all other paths route to the dashboard. The dashboard calls the API on the same origin.
@@ -85,7 +97,7 @@ Add these environment variables to the Vercel project before deploying:
 
 Vercel's filesystem is temporary, so the backend refuses to start there with SQLite. Use Neon PostgreSQL for persistent alerts and investigations. Ollama is disabled by default; enable it only when the backend can reach a hosted Ollama-compatible HTTPS endpoint. A local Ollama server is not reachable from Vercel. Wazuh sends alerts to `https://<your-vercel-domain>/api/integrations/wazuh/webhook`.
 
-The backend applies additive schema migrations `0001_incident_ai_metadata` and `0002_slm_alert_triage`; existing alerts and investigations are retained, and historical classifications are not rewritten. The ONNX weights are 87.2 MB and the tokenizer is 8.7 MB. A protected Vercel Preview build packaged the FastAPI function at 127.64 MB. Preview verification loaded the pinned ONNX artifact, triaged a synthetic brute-force alert, completed its Groq GPT-OSS 20B investigation, and stored a high-confidence benign alert without routing it automatically; that benign alert remained manually investigable through Groq. Preview invocation telemetry measured a 9.5-second cold start and up to 872 MB peak memory on a 2 GB function. These are Preview results, not production deployment results. Vercel documents a 500 MB uncompressed Python function bundle and 2 GB Hobby memory limit.
+The backend applies additive schema migrations `0001_incident_ai_metadata`, `0002_slm_alert_triage`, and `0003_langgraph_execution_trace`; existing alerts and investigations are retained, and historical classifications and traces are not rewritten. The ONNX weights are 87.2 MB and the tokenizer is 8.7 MB. A protected Vercel Preview build packaged the FastAPI function at 127.64 MB before LangGraph was added. Preview verification loaded the pinned ONNX artifact, triaged a synthetic brute-force alert, completed its Groq GPT-OSS 20B investigation, and stored a high-confidence benign alert without routing it automatically; that benign alert remained manually investigable through Groq. Preview invocation telemetry measured a 9.5-second cold start and up to 872 MB peak memory on a 2 GB function. These are prior Phase 2 Preview measurements, not Phase 3 deployment results. Vercel documents a 500 MB uncompressed Python function bundle and 2 GB Hobby memory limit.
 
 ## Autonomous Wazuh + local model demo
 
@@ -96,4 +108,4 @@ The backend applies additive schema migrations `0001_incident_ai_metadata` and `
 
 No account is required for local Ollama or a local Wazuh installation. Only create a Wazuh Cloud account if you choose hosted Wazuh; do not put passwords, API keys, or tokens in source files.
 
-LangGraph orchestration, RAG, external threat intelligence, and event correlation remain future phases and are not implemented by Phase 2.
+RAG, external threat intelligence, and advanced event correlation remain future phases. The Phase 3 graph reports these capabilities as unavailable rather than fabricating findings.

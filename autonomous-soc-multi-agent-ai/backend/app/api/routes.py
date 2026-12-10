@@ -130,6 +130,10 @@ def _investigate_alert(
         ),
         triage_model_id=alert.triage_model_id or "regex-rule-baseline",
         triage_model_revision=alert.triage_model_revision or "rules-v1",
+        triage_uncertain=alert.triage_uncertain is True,
+        investigation_routed=alert.investigation_routed is not False,
+        automatic=automatic,
+        alert_id=alert.id,
     )
     incident = Incident(
         alert_id=alert.id,
@@ -147,6 +151,12 @@ def _investigate_alert(
             if result.ai_analysis
             else None
         ),
+        investigation_id=result.investigation_id,
+        orchestration_engine=result.orchestration_engine,
+        graph_path=json.dumps(result.graph_path),
+        execution_trace=json.dumps(result.execution_trace),
+        human_review_required=result.human_review_required,
+        risk_rationale=result.risk_rationale,
     )
     alert.status = "investigated"
     if automatic:
@@ -166,6 +176,12 @@ def _investigate_alert(
         investigation_mode=result.investigation_mode,
         inference_status=result.inference_status,
         ai_analysis=result.ai_analysis,
+        investigation_id=result.investigation_id,
+        orchestration_engine=result.orchestration_engine,
+        graph_path=result.graph_path,
+        execution_trace=result.execution_trace,
+        human_review_required=result.human_review_required,
+        risk_rationale=result.risk_rationale,
     )
 
 
@@ -187,6 +203,16 @@ def _latest_investigation(
             if incident.ai_analysis
             else None
         )
+        graph_path = (
+            json.loads(incident.graph_path)
+            if incident.graph_path
+            else []
+        )
+        execution_trace = (
+            json.loads(incident.execution_trace)
+            if incident.execution_trace
+            else []
+        )
     except (TypeError, json.JSONDecodeError):
         logger.error(
             "Stored investigation data is malformed (incident_id=%s)",
@@ -201,6 +227,11 @@ def _latest_investigation(
             status_code=500,
             detail="Stored investigation evidence is malformed",
         )
+    if not isinstance(graph_path, list) or not isinstance(execution_trace, list):
+        raise HTTPException(
+            status_code=500,
+            detail="Stored investigation trace is malformed",
+        )
     return InvestigationRead(
         alert=alert,
         verdict=incident.verdict,
@@ -213,6 +244,12 @@ def _latest_investigation(
         investigation_mode=incident.investigation_mode or "rule_based",
         inference_status=incident.inference_status or "disabled",
         ai_analysis=ai_analysis,
+        investigation_id=incident.investigation_id,
+        orchestration_engine=incident.orchestration_engine,
+        graph_path=graph_path,
+        execution_trace=execution_trace,
+        human_review_required=incident.human_review_required,
+        risk_rationale=incident.risk_rationale,
     )
 
 
@@ -448,7 +485,27 @@ def get_investigation(
 
     evidence = json.loads(incident.evidence)
     if not isinstance(evidence, list):
-        evidence = []
+        raise HTTPException(
+            status_code=500,
+            detail="Stored investigation evidence is malformed",
+        )
+    try:
+        graph_path = json.loads(incident.graph_path) if incident.graph_path else []
+        execution_trace = (
+            json.loads(incident.execution_trace)
+            if incident.execution_trace
+            else []
+        )
+    except (TypeError, json.JSONDecodeError):
+        raise HTTPException(
+            status_code=500,
+            detail="Stored investigation trace is malformed",
+        ) from None
+    if not isinstance(graph_path, list) or not isinstance(execution_trace, list):
+        raise HTTPException(
+            status_code=500,
+            detail="Stored investigation trace is malformed",
+        )
 
     return IncidentRead(
         id=incident.id,
@@ -468,6 +525,12 @@ def get_investigation(
             else None
         ),
         created_at=incident.created_at,
+        investigation_id=incident.investigation_id,
+        orchestration_engine=incident.orchestration_engine,
+        graph_path=graph_path,
+        execution_trace=execution_trace,
+        human_review_required=incident.human_review_required,
+        risk_rationale=incident.risk_rationale,
     )
 
 

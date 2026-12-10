@@ -188,6 +188,20 @@ input:focus, textarea:focus { border-color: #1596dc; background: #fff; box-shado
 .ai-metadata { margin-top: 8px; color: #71767b; font-size: .75rem; }
 .result-section { margin-top: 17px; }
 .result-section p { margin-top: 6px; }
+.execution-trace { border-top: 1px solid #e1e4e6; padding-top: 12px; }
+.execution-trace summary { color: #424a50; cursor: pointer; font-weight: 700; }
+.execution-trace-list { display: grid; gap: 12px; margin: 12px 0 0; padding-left: 22px; }
+.execution-trace-list li { padding-left: 3px; }
+.trace-event-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.trace-event-heading strong { color: #41474c; font-size: .82rem; }
+.trace-status { border-radius: 999px; padding: 2px 8px; font-size: .68rem; font-weight: 800; text-transform: uppercase; }
+.trace-completed { color: #23804d; background: #dff8ed; }
+.trace-skipped { color: #646b70; background: #eceff1; }
+.trace-unavailable { color: #8d5a00; background: #fff0cc; }
+.trace-failed { color: #b4233d; background: #fde4e8; }
+.trace-event-meta, .trace-path { color: #6b7176; font-size: .76rem; }
+.trace-event-meta { margin-top: 3px; }
+.execution-trace-list p { margin: 4px 0 0; }
 .ai-analysis ul { margin: 7px 0 14px; padding-left: 20px; }
 .ai-analysis li + li { margin-top: 5px; }
 .result-preview { display: grid; gap: 16px; }

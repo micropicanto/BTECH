@@ -87,7 +87,11 @@ def test_versioned_triage_migration_preserves_existing_alerts():
 
     assert alert == (7, "legacy", "keep this alert")
     assert incident == (9, "REQUIRES_REVIEW")
-    assert applied == ["0001_incident_ai_metadata", "0002_slm_alert_triage"]
+    assert applied == [
+        "0001_incident_ai_metadata",
+        "0002_slm_alert_triage",
+        "0003_langgraph_execution_trace",
+    ]
     assert {
         "triage_model_id",
         "triage_candidates",
@@ -95,4 +99,17 @@ def test_versioned_triage_migration_preserves_existing_alerts():
         "source_event_id",
         "auto_investigation_status",
     }.issubset(alert_columns)
+    with engine.connect() as connection:
+        incident_columns = {
+            column["name"]
+            for column in inspect(connection).get_columns("incidents")
+        }
+    assert {
+        "investigation_id",
+        "orchestration_engine",
+        "graph_path",
+        "execution_trace",
+        "human_review_required",
+        "risk_rationale",
+    }.issubset(incident_columns)
     engine.dispose()

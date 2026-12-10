@@ -441,6 +441,19 @@ function downloadInvestigation(result) {
     `AI model: ${result.ai_model ?? "none"}`,
     `Investigation mode: ${result.investigation_mode ?? "not recorded"}`,
     `Inference status: ${inferenceName(result.inference_status)}`,
+    `Investigation ID: ${result.investigation_id ?? "not recorded"}`,
+    `Orchestration engine: ${result.orchestration_engine ?? "not recorded"}`,
+    `Agent workflow path: ${(result.graph_path ?? []).join(" -> ") || "not recorded"}`,
+    `Human review required: ${result.human_review_required == null ? "not recorded" : result.human_review_required ? "yes" : "no"}`,
+    `Investigation risk rationale: ${result.risk_rationale ?? "not recorded"}`,
+    "",
+    "Agent execution trace:",
+    ...(result.execution_trace ?? []).map((entry) =>
+      `- ${entry.order}. ${entry.node_name}: ${entry.status}; ${entry.elapsed_ms.toFixed(1)} ms` +
+      `${entry.selected_branch ? `; branch=${entry.selected_branch}` : ""}` +
+      `${entry.details ? `; ${entry.details}` : ""}` +
+      `${entry.error_type ? `; error_type=${entry.error_type}` : ""}`,
+    ),
     "",
     "Initial alert triage:",
     `Classifier: ${result.alert?.triage_classifier ?? "not recorded"}`,
@@ -467,7 +480,7 @@ function downloadInvestigation(result) {
           ...result.ai_analysis.evidence.map((item) => `- ${item}`),
           "Hypotheses:",
           ...result.ai_analysis.hypotheses.map(
-            (item) => `- ${item.hypothesis} (${Math.round(item.confidence * 100)}% confidence)`,
+            (item) => `- ${item.hypothesis} (${Math.round(item.confidence * 100)}% model estimate; not calibrated)`,
           ),
           "Missing information:",
           ...result.ai_analysis.missing_information.map((item) => `- ${item}`),
@@ -554,6 +567,49 @@ function InvestigationResult({ result, compact = false }) {
         {result.investigation_mode ?? "mode not recorded"} ·{" "}
         {inferenceName(result.inference_status)}
       </div>
+      {result.orchestration_engine && (
+        <div className="ai-metadata">
+          Orchestration: {result.orchestration_engine}
+          {result.investigation_id ? ` · run ${result.investigation_id}` : ""}
+        </div>
+      )}
+      {!compact && result.risk_rationale && (
+        <div className="result-section">
+          <span className="result-label">Investigation risk (separate from triage)</span>
+          <p>{result.risk_level}: {result.risk_rationale}</p>
+          {result.human_review_required && <p>Analyst review is required; no response action was executed.</p>}
+        </div>
+      )}
+      {!compact && result.execution_trace?.length > 0 && (
+        <details className="result-section execution-trace">
+          <summary>
+            Agent execution trace ·{" "}
+            {result.execution_trace.filter((entry) => entry.status === "completed").length} completed ·{" "}
+            {result.execution_trace.filter((entry) => entry.status === "unavailable").length} unavailable ·{" "}
+            {result.execution_trace.filter((entry) => entry.status === "skipped").length} skipped ·{" "}
+            {result.execution_trace.filter((entry) => entry.status === "failed").length} failed
+          </summary>
+          {result.graph_path?.length > 0 && (
+            <p className="trace-path">Workflow path: {result.graph_path.join(" → ")}</p>
+          )}
+          <ol className="execution-trace-list">
+            {result.execution_trace.map((entry) => (
+              <li key={`${entry.order}-${entry.node_name}`}>
+                <div className="trace-event-heading">
+                  <strong>{entry.order}. {entry.node_name}</strong>
+                  <span className={`trace-status trace-${entry.status}`}>{entry.status}</span>
+                </div>
+                <div className="trace-event-meta">
+                  {entry.elapsed_ms.toFixed(1)} ms
+                  {entry.selected_branch ? ` · branch: ${entry.selected_branch}` : ""}
+                  {entry.error_type ? ` · error type: ${entry.error_type}` : ""}
+                </div>
+                {entry.details && <p>{entry.details}</p>}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
       {!compact && result.alert && <div className="result-section">
         <span className="result-label">Initial alert triage (advisory)</span>
         <p>
@@ -594,7 +650,7 @@ function InvestigationResult({ result, compact = false }) {
         <ul>
           {result.ai_analysis.hypotheses.map((item, index) => (
             <li key={`hypothesis-${index}`}>
-              {item.hypothesis} ({Math.round(item.confidence * 100)}% confidence)
+              {item.hypothesis} ({Math.round(item.confidence * 100)}% model-reported estimate; not a calibrated probability)
             </li>
           ))}
         </ul>

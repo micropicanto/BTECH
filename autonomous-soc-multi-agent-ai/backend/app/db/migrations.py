@@ -29,6 +29,15 @@ _ALERT_TRIAGE_COLUMNS = {
     "auto_investigation_status": "VARCHAR(32)",
 }
 
+_INCIDENT_LANGGRAPH_COLUMNS = {
+    "investigation_id": "VARCHAR(64)",
+    "orchestration_engine": "VARCHAR(32)",
+    "graph_path": "TEXT",
+    "execution_trace": "TEXT",
+    "human_review_required": "BOOLEAN",
+    "risk_rationale": "TEXT",
+}
+
 
 def _add_missing_columns(engine: Engine, table_name: str, columns: dict) -> None:
     with engine.begin() as connection:
@@ -107,3 +116,11 @@ def migrate_database(engine: Engine) -> None:
                 )
             )
         _record_migration(engine, "0002_slm_alert_triage")
+
+    if not _migration_applied(engine, "0003_langgraph_execution_trace"):
+        _add_missing_columns(
+            engine,
+            "incidents",
+            _INCIDENT_LANGGRAPH_COLUMNS,
+        )
+        _record_migration(engine, "0003_langgraph_execution_trace")

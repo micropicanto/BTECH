@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -8,6 +9,16 @@ from app.schemas.ai import AIAnalysis
 class TriageCandidateRead(BaseModel):
     category: str
     score: float = Field(ge=0, le=1)
+
+
+class AgentExecutionTraceRead(BaseModel):
+    node_name: str
+    order: int = Field(ge=1)
+    status: Literal["completed", "skipped", "unavailable", "failed"]
+    elapsed_ms: float = Field(ge=0)
+    selected_branch: str | None = None
+    details: str = ""
+    error_type: str | None = None
 
 
 class AlertCreate(BaseModel):
@@ -110,6 +121,20 @@ class InvestigationRead(BaseModel):
 
     ai_analysis: AIAnalysis | None
 
+    investigation_id: str | None = None
+
+    orchestration_engine: str | None = None
+
+    graph_path: list[str] = Field(default_factory=list)
+
+    execution_trace: list[AgentExecutionTraceRead] = Field(
+        default_factory=list
+    )
+
+    human_review_required: bool | None = None
+
+    risk_rationale: str | None = None
+
 
 class IncidentRead(BaseModel):
 
@@ -138,3 +163,17 @@ class IncidentRead(BaseModel):
     ai_analysis: AIAnalysis | None
 
     created_at: datetime
+
+    investigation_id: str | None = None
+
+    orchestration_engine: str | None = None
+
+    graph_path: list[str] = Field(default_factory=list)
+
+    execution_trace: list[AgentExecutionTraceRead] = Field(
+        default_factory=list
+    )
+
+    human_review_required: bool | None = None
+
+    risk_rationale: str | None = None

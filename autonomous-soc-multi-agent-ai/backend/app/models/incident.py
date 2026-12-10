@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
@@ -67,6 +67,36 @@ class Incident(Base):
     )
 
     ai_analysis: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    investigation_id: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+    )
+
+    orchestration_engine: Mapped[str | None] = mapped_column(
+        String(32),
+        nullable=True,
+    )
+
+    graph_path: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    execution_trace: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    human_review_required: Mapped[bool | None] = mapped_column(
+        Boolean,
+        nullable=True,
+    )
+
+    risk_rationale: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
     )
