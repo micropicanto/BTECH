@@ -1,0 +1,103 @@
+function providerName(provider) {
+  return ({ groq: "GroqCloud", ollama: "Ollama", none: "AI disabled" })[provider] ?? provider ?? "AI";
+}
+
+function formatInferenceStatus(status) {
+  return ({
+    success: "last inference succeeded",
+    not_run: "no inference run yet",
+    disabled: "disabled; rule-based mode",
+    missing_api_key: "API key missing; rule-based fallback",
+    timeout: "timed out; rule-based fallback",
+    rate_limited: "rate limited; rule-based fallback",
+    authentication_error: "authentication failed; rule-based fallback",
+    malformed_response: "invalid model response; rule-based fallback",
+    provider_error: "provider unavailable; rule-based fallback",
+  })[status] ?? status ?? "unknown";
+}
+
+export function downloadInvestigation(result) {
+  const alert = result.alert ?? {};
+  const trace = result.execution_trace ?? [];
+  const candidates = alert.triage_candidates ?? [];
+  const analysis = result.ai_analysis;
+  const content = [
+    "AUTONOMOUS SOC — INVESTIGATION REPORT",
+    "",
+    `Alert: #${alert.id ?? "not recorded"}`,
+    `Source: ${alert.source ?? "unknown"}`,
+    `Created: ${alert.created_at ?? "not recorded"}`,
+    `Classification: ${alert.alert_type ?? "not recorded"}`,
+    `Initial priority: ${alert.priority ?? "not recorded"}`,
+    `Final risk: ${result.risk_level ?? alert.latest_risk_level ?? "not recorded"}`,
+    `Verdict: ${(result.verdict ?? alert.latest_verdict ?? "not recorded").replaceAll("_", " ")}`,
+    `Human review required: ${result.human_review_required == null ? "not recorded" : result.human_review_required ? "yes" : "no"}`,
+    `Investigation ID: ${result.investigation_id ?? "not recorded"}`,
+    `Orchestration engine: ${result.orchestration_engine ?? "not recorded"}`,
+    `AI provider: ${providerName(result.ai_provider)}`,
+    `AI model: ${result.ai_model ?? "none"}`,
+    `Inference mode: ${result.investigation_mode ?? "not recorded"}`,
+    `Inference status: ${formatInferenceStatus(result.inference_status)}`,
+    "",
+    "Workflow path:",
+    ...((result.graph_path ?? []).map((name, index) => `${index + 1}. ${name}`)),
+    "",
+    "Agent execution trace:",
+    ...trace.map((entry) =>
+      `- ${entry.order}. ${entry.node_name}: ${entry.status}; ${Number(entry.elapsed_ms).toFixed(1)} ms` +
+      `${entry.selected_branch ? `; branch=${entry.selected_branch}` : ""}` +
+      `${entry.details ? `; ${entry.details}` : ""}` +
+      `${entry.error_type ? `; sanitized error type=${entry.error_type}` : ""}`,
+    ),
+    "",
+    "Initial SLM / rule triage:",
+    `Classifier: ${alert.triage_classifier ?? "not recorded"}`,
+    `Model: ${alert.triage_model_id ?? "not recorded"}`,
+    `Revision: ${alert.triage_model_revision ?? "not recorded"}`,
+    `Inference mode: ${alert.triage_inference_mode ?? "not recorded"}`,
+    `Inference status: ${alert.triage_inference_status ?? "not recorded"}`,
+    `Semantic score: ${alert.triage_score == null ? "not recorded" : `${Number(alert.triage_score).toFixed(3)} (not a calibrated probability)`}`,
+    `Inference latency: ${alert.triage_latency_ms == null ? "not recorded" : `${Number(alert.triage_latency_ms).toFixed(1)} ms`}`,
+    `Routing reason: ${alert.routing_reason ?? "not recorded"}`,
+    "Alternative candidates (uncalibrated):",
+    ...candidates.map((candidate) => `- ${candidate.category}: ${Number(candidate.score).toFixed(3)}`),
+    "",
+    `Summary: ${result.summary ?? "Not recorded"}`,
+    `Recommendation: ${result.recommendation ?? "Not recorded"}`,
+    `Risk rationale: ${result.risk_rationale ?? "Not recorded"}`,
+    "",
+    "Observed evidence and coverage limitations (not independently verified):",
+    ...(result.evidence ?? [])
+      .filter((item) => !item.startsWith("AI evidence:") && !item.startsWith("AI summary:"))
+      .map((item) => `- ${item}`),
+    "",
+    `Submitted alert text (untrusted, not independently verified): ${alert.raw_message ?? "Unavailable"}`,
+  ];
+
+  if (analysis) {
+    content.push(
+      "",
+      "Structured AI assessment (advisory; not independently verified):",
+      analysis.summary,
+      "Model-reported evidence:",
+      ...analysis.evidence.map((item) => `- ${item}`),
+      "Hypotheses (model estimates; not calibrated probabilities):",
+      ...analysis.hypotheses.map(
+        (item) => `- ${item.hypothesis} (${Math.round(item.confidence * 100)}% model-reported estimate)`,
+      ),
+      "Missing information:",
+      ...analysis.missing_information.map((item) => `- ${item}`),
+      `Uncertainty: ${analysis.uncertainty}`,
+      "Recommendations (analyst validation required):",
+      ...analysis.recommendations.map((item) => `- ${item}`),
+    );
+  }
+
+  const blob = new Blob([content.join("\n")], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `autonomous-soc-investigation-${alert.id ?? "report"}.txt`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

@@ -148,6 +148,38 @@ def test_create_and_investigate_alert():
     assert retrieved.json()["ai_provider"] == "none"
     assert retrieved.json()["inference_status"] == "disabled"
 
+    listed_alert = next(
+        item
+        for item in client.get("/api/alerts").json()
+        if item["id"] == alert["id"]
+    )
+    assert listed_alert["latest_verdict"] == "REQUIRES_REVIEW"
+    assert listed_alert["latest_risk_level"] == "MEDIUM"
+    assert listed_alert["latest_investigation_id"] == result["investigation_id"]
+    assert listed_alert["latest_human_review_required"] is True
+    stats = client.get("/api/dashboard/stats").json()
+    assert stats["alerts_requiring_review"] >= 1
+
+    with database.SessionLocal() as db:
+        db.add(
+            Incident(
+                alert_id=alert["id"],
+                human_review_required=False,
+            )
+        )
+        db.commit()
+
+    updated_alert = next(
+        item
+        for item in client.get("/api/alerts").json()
+        if item["id"] == alert["id"]
+    )
+    updated_stats = client.get("/api/dashboard/stats").json()
+    assert updated_alert["latest_human_review_required"] is False
+    assert updated_stats["alerts_requiring_review"] == (
+        stats["alerts_requiring_review"] - 1
+    )
+
 
 def test_ai_status_reports_provider_and_last_inference(monkeypatch):
     with database.SessionLocal() as db:

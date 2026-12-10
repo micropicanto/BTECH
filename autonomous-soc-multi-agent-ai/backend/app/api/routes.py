@@ -425,16 +425,35 @@ def wazuh_webhook(
 def list_alerts(
     db: Session = Depends(get_db)
 ):
-
-    return list(
-
-        db.scalars(
-
-            select(Alert)
-            .order_by(Alert.id.desc())
-
-        ).all()
+    latest_incidents = (
+        select(
+            Incident.alert_id.label("alert_id"),
+            func.max(Incident.id).label("incident_id"),
+        )
+        .group_by(Incident.alert_id)
+        .subquery()
     )
+    rows = db.execute(
+        select(Alert, Incident)
+        .outerjoin(latest_incidents, Alert.id == latest_incidents.c.alert_id)
+        .outerjoin(Incident, Incident.id == latest_incidents.c.incident_id)
+        .order_by(Alert.id.desc())
+    ).all()
+    alerts = []
+    for alert, incident in rows:
+        payload = AlertRead.model_validate(alert).model_dump()
+        payload.update(
+            latest_risk_level=incident.risk_level if incident else None,
+            latest_verdict=incident.verdict if incident else None,
+            latest_investigation_id=(
+                incident.investigation_id if incident else None
+            ),
+            latest_human_review_required=(
+                incident.human_review_required if incident else None
+            ),
+        )
+        alerts.append(AlertRead.model_validate(payload))
+    return alerts
 
 
 @router.post(
@@ -568,6 +587,20 @@ def dashboard_stats(
         select(func.count(Alert.id))
         .where(Alert.status == "investigated")
     ) or 0
+    latest_incidents = (
+        select(
+            Incident.alert_id.label("alert_id"),
+            func.max(Incident.id).label("incident_id"),
+        )
+        .group_by(Incident.alert_id)
+        .subquery()
+    )
+    alerts_requiring_review = db.scalar(
+        select(func.count(Alert.id))
+        .join(latest_incidents, Alert.id == latest_incidents.c.alert_id)
+        .join(Incident, Incident.id == latest_incidents.c.incident_id)
+        .where(Incident.human_review_required.is_(True))
+    ) or 0
 
 
     return {
@@ -580,5 +613,7 @@ def dashboard_stats(
 
         "medium": medium,
 
-        "investigated": investigated
+        "investigated": investigated,
+
+        "alerts_requiring_review": alerts_requiring_review,
     }

@@ -27,8 +27,8 @@ Open <http://127.0.0.1:5173>. Vite proxies `/api` requests to the backend on por
 
 ## Phase 1: deeper investigation
 
-1. Enter an alert source and raw security message.
-2. Select **Analyze alert** to persist it and run the separate CPU SLM triage.
+1. Select **New alert**, enter a source and raw security message, then submit it.
+2. The alert is persisted and triaged by the separate CPU SLM.
 3. Review the predicted category, risk severity, uncalibrated classifier score, alternatives, and routing reason.
 4. Select **Investigate** to run the LangGraph investigation workflow and, when configured, add Groq GPT-OSS 20B structured analysis.
 
@@ -83,6 +83,14 @@ Automatic investigation follows the existing Wazuh routing policy; sufficiently 
 Each new incident stores its LangGraph engine, generated investigation ID, executed path, sanitized node trace, final-risk rationale, and human-review requirement through additive migration `0003_langgraph_execution_trace`. Historical incidents remain unchanged and have no inferred LangGraph trace. Execution is synchronous, request-scoped, bounded by the existing 60-second Vercel function limit and a 16-step LangGraph recursion limit; durable checkpoint/resume is not implemented. No new environment variables, LangSmith account, or paid service are required.
 
 The report UI and downloadable text report include the actual node status (`completed`, `skipped`, `unavailable`, or `failed`), elapsed time, selected route, and sanitized failure type. A skipped LLM node is recorded only when the graph's conditional edge takes the rule-based path.
+
+## Phase 3.5: SOC operations dashboard
+
+The React dashboard uses a compact, responsive operations layout with overview, alert, investigation, report, agent activity, threat-intelligence, knowledge-base, integration, and settings views. Overview metrics and alert rows come from the API; metric cards link to corresponding alert filters. The time-series chart is derived from returned alert timestamps, and its selected window is labeled separately from all-record counts.
+
+Alert search, sorting, priority/status filters, pagination, manual submission, and explicit investigation remain available. Investigation workspaces separate observed evidence from model hypotheses and expose the persisted node trace, uncertainty, missing information, and advisory recommendations. Downloaded reports include the same investigation metadata and trace. The dashboard adds no automatic LLM calls for manually submitted alerts.
+
+Threat Intelligence extracts IPv4 strings from stored alert text but does not claim reputation or maliciousness. Wazuh health is unverified when no connectivity check is available; RAG, external threat intelligence, and event correlation are marked as not implemented. Dark and light themes, keyboard search focus, responsive navigation, and the original SVG logo/favicon are provided. API fields added for latest saved investigation metadata and human-review counts are additive and read-only; they do not alter existing records.
 
 ## Vercel deployment
 

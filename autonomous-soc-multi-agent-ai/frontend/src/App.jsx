@@ -2,685 +2,500 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createAlert,
   getAiStatus,
+  getAlertInvestigation,
   getAlerts,
   getSlmStatus,
   getStats,
   investigateAlert,
 } from "./services/api";
+import AlertTable from "./components/AlertTable";
+import InvestigationWorkspace from "./components/InvestigationWorkspace";
+import NewAlertDialog from "./components/NewAlertDialog";
+import OverviewPage from "./components/OverviewPage";
+import {
+  AgentActivityPage,
+  IntegrationsPage,
+  InvestigationsPage,
+  KnowledgeBasePage,
+  ReportsPage,
+  SettingsPage,
+  ThreatIntelligencePage,
+} from "./components/SystemPages";
+import {
+  PageHeader,
+  Sidebar,
+  Topbar,
+  UnknownPage,
+} from "./components/Shell";
+import { downloadInvestigation } from "./utils/report";
 
-const emptyStats = {
-  total_alerts: 0,
-  high: 0,
-  critical: 0,
-  medium: 0,
-  investigated: 0,
-};
+const knownPages = new Set([
+  "overview",
+  "alerts",
+  "investigations",
+  "threat-intelligence",
+  "knowledge-base",
+  "reports",
+  "agent-activity",
+  "integrations",
+  "settings",
+]);
 
-const priorityClass = (priority) => `priority priority-${priority.toLowerCase()}`;
-const modelExplanationPrefix =
-  "Model explanation (AI-generated, not independently verified): ";
+function readRoute() {
+  const hash = window.location.hash.replace(/^#\/?/, "");
+  const [path = "", query = ""] = hash.split("?");
+  const [requestedPage = "overview", requestedId] = path.split("/");
+  const params = new URLSearchParams(query);
+  const numericId = Number(requestedId);
+  return {
+    page: knownPages.has(requestedPage) ? requestedPage : "overview",
+    alertId: requestedPage === "investigations" && Number.isInteger(numericId) && numericId > 0
+      ? numericId
+      : null,
+    priority: params.get("priority") ?? "all",
+    review: params.get("review") === "true",
+  };
+}
 
-const providerName = (provider) =>
-  ({ groq: "GroqCloud", ollama: "Ollama", none: "AI disabled" })[provider] ??
-  provider ??
-  "AI";
+function responseError(label, result) {
+  return result.status === "rejected"
+    ? `${label}: ${result.reason?.message ?? "Request failed"}`
+    : null;
+}
 
-const inferenceName = (status) =>
-  ({
-    success: "last inference succeeded",
-    not_run: "no inference run yet",
-    disabled: "disabled; rule-based mode",
-    missing_api_key: "API key missing; rule-based fallback",
-    timeout: "last inference timed out; rule-based fallback",
-    rate_limited: "rate limited; rule-based fallback",
-    authentication_error: "authentication failed; rule-based fallback",
-    malformed_response: "invalid model response; rule-based fallback",
-    provider_error: "provider unavailable; rule-based fallback",
-  })[status] ?? `last inference: ${status ?? "unknown"}`;
+function attachAlert(result, alert) {
+  return { ...result, alert: result.alert ?? alert };
+}
 
-const shortModelName = (model) =>
-  ({
-    "openai/gpt-oss-20b": "GPT-OSS 20B",
-    "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33": "DeBERTa xsmall",
-  })[model] ?? model ?? "no model";
-
-const aiStatusText = (status) => {
-  if (!status) return "Investigation · checking…";
-  const provider = providerName(status.provider);
-  const model = shortModelName(status.model);
-  if (!status.configured) return `Investigation · ${provider} · ${model} · unavailable`;
-  const state =
-    status.last_inference_status === "success"
-      ? "ready"
-      : status.last_inference_status === "not_run"
-        ? "configured"
-        : "fallback active";
-  return `Investigation · ${provider} · ${model} · ${state}`;
-};
-
-const aiStatusTitle = (status) => {
-  if (!status) return "Checking investigation AI configuration";
-  return [
-    `Provider: ${providerName(status.provider)}`,
-    `Model: ${status.model ?? "no model"}`,
-    `Configuration: ${status.configured ? "configured" : status.status}`,
-    `Last inference: ${inferenceName(status.last_inference_status)}`,
-    status.last_inference_at ? `Last run: ${status.last_inference_at}` : null,
-  ]
-    .filter(Boolean)
-    .join("\n");
-};
-
-const slmStatusText = (status) => {
-  if (!status) return "Triage · checking…";
-  if (
-    !status.enabled ||
-    !status.artifact_present ||
-    ["error", "timeout"].includes(status.last_inference_status)
-  ) {
-    return "Triage · regex fallback";
-  }
-  const state = status.artifact_checksum_verified ? "verified" : "available";
-  return `Triage · ${shortModelName(status.model_id)} · ${state}`;
-};
-
-const slmStatusTitle = (status) => {
-  if (!status) return "Checking alert triage model";
-  return [
-    `Model: ${status.model_id}`,
-    `Revision: ${status.model_revision}`,
-    `Mode: ${status.inference_mode}`,
-    `Artifact: ${status.artifact_present ? "present" : "missing"}`,
-    `Checksum: ${status.artifact_checksum_verified ? "verified" : "not yet verified"}`,
-    `Last inference: ${status.last_inference_status}`,
-  ].join("\n");
-};
-
-const slmStatusClass = (status) => {
-  if (!status) return "";
-  if (
-    !status.enabled ||
-    !status.artifact_present ||
-    ["error", "timeout"].includes(status.last_inference_status)
-  ) {
-    return "error";
-  }
-  return "online";
-};
-
-const triageScoreLabel = (alert) => {
-  if (alert.triage_classifier === "slm") {
-    return "SLM semantic score · not calibrated";
-  }
-  if (alert.triage_classifier === "regex") {
-    return "Regex heuristic score · not probability";
-  }
-  return "Historical classification · model not recorded";
-};
-
-const triageRoutingLabel = (alert) => {
-  if (alert.investigation_routed === false) {
-    return "Filtered from automatic investigation · manual investigation available";
-  }
-  if (alert.investigation_routed === true) {
-    return "Eligible for deeper investigation";
-  }
-  return "Routing not recorded for this historical alert";
-};
-
-function App() {
-  const sourceInputRef = useRef(null);
-  const [stats, setStats] = useState(emptyStats);
+export default function App() {
+  const [route, setRoute] = useState(readRoute);
+  const [stats, setStats] = useState(null);
   const [alerts, setAlerts] = useState([]);
   const [aiStatus, setAiStatus] = useState(null);
   const [slmStatus, setSlmStatus] = useState(null);
-  const [source, setSource] = useState("manual");
-  const [message, setMessage] = useState("");
-  const [selectedInvestigation, setSelectedInvestigation] = useState(null);
-  const [isInvestigationOpen, setIsInvestigationOpen] = useState(false);
+  const [alertsLoaded, setAlertsLoaded] = useState(false);
+  const [dataHealthy, setDataHealthy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastRefreshed, setLastRefreshed] = useState(null);
+  const [apiError, setApiError] = useState("");
+  const [alertDialogOpen, setAlertDialogOpen] = useState(false);
+  const [creatingAlert, setCreatingAlert] = useState(false);
+  const [alertSubmitError, setAlertSubmitError] = useState("");
   const [investigatingId, setInvestigatingId] = useState(null);
-  const [error, setError] = useState("");
+  const [investigationError, setInvestigationError] = useState("");
+  const [investigationCache, setInvestigationCache] = useState({});
+  const [workspaceLoading, setWorkspaceLoading] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState("");
+  const [activityInvestigations, setActivityInvestigations] = useState([]);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityError, setActivityError] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [theme, setTheme] = useState(() => (
+    window.localStorage.getItem("autonomous-soc-theme") === "light" ? "light" : "dark"
+  ));
+  const searchRef = useRef(null);
 
-  const updateSpotlight = (event) => {
-    const bounds = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty("--spot-x", `${event.clientX - bounds.left}px`);
-    event.currentTarget.style.setProperty("--spot-y", `${event.clientY - bounds.top}px`);
-    event.currentTarget.style.setProperty("--spot-opacity", "1");
-  };
-
-  const clearSpotlight = (event) => {
-    event.currentTarget.style.setProperty("--spot-opacity", "0");
-  };
+  const navigate = useCallback((page, options = {}) => {
+    const alertId = options.alertId ? `/${options.alertId}` : "";
+    const params = new URLSearchParams();
+    if (options.priority && options.priority !== "all") params.set("priority", options.priority);
+    if (options.review) params.set("review", "true");
+    const query = params.toString();
+    const hash = `#/${page}${alertId}${query ? `?${query}` : ""}`;
+    if (window.location.hash === hash) setRoute(readRoute());
+    else window.location.hash = hash;
+    setMobileNavOpen(false);
+  }, []);
 
   const refresh = useCallback(async () => {
-    setError("");
-    try {
-      const [nextStats, nextAlerts, nextAiStatus, nextSlmStatus] = await Promise.all([
-        getStats(),
-        getAlerts(),
-        getAiStatus(),
-        getSlmStatus(),
-      ]);
-      setStats(nextStats);
-      setAlerts(nextAlerts);
-      setAiStatus(nextAiStatus);
-      setSlmStatus(nextSlmStatus);
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setLoading(false);
+    setRefreshing(true);
+    setApiError("");
+    const results = await Promise.allSettled([
+      getStats(),
+      getAlerts(),
+      getAiStatus(),
+      getSlmStatus(),
+    ]);
+    const [statsResult, alertsResult, aiResult, slmResult] = results;
+    if (statsResult.status === "fulfilled") setStats(statsResult.value);
+    if (alertsResult.status === "fulfilled") {
+      setAlerts(Array.isArray(alertsResult.value) ? alertsResult.value : []);
+      setAlertsLoaded(true);
     }
+    if (aiResult.status === "fulfilled") setAiStatus(aiResult.value);
+    if (slmResult.status === "fulfilled") setSlmStatus(slmResult.value);
+
+    const dataAvailable =
+      statsResult.status === "fulfilled" && alertsResult.status === "fulfilled";
+    setDataHealthy(dataAvailable);
+    setLastRefreshed(new Date());
+    const errors = [
+      responseError("Dashboard metrics", statsResult),
+      responseError("Alerts", alertsResult),
+      responseError("LLM status", aiResult),
+      responseError("SLM status", slmResult),
+    ].filter(Boolean);
+    if (errors.length) setApiError(errors.join(" · "));
+    setLoading(false);
+    setRefreshing(false);
+    return dataAvailable;
   }, []);
 
   useEffect(() => {
-    refresh();
+    const syncRoute = () => setRoute(readRoute());
+    if (!window.location.hash) window.location.hash = "#/overview";
+    window.addEventListener("hashchange", syncRoute);
+    return () => window.removeEventListener("hashchange", syncRoute);
+  }, []);
+
+  useEffect(() => {
+    void refresh();
   }, [refresh]);
 
-  const submitAlert = async (event) => {
-    event.preventDefault();
-    if (!message.trim()) return;
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    window.localStorage.setItem("autonomous-soc-theme", theme);
+  }, [theme]);
 
-    setSubmitting(true);
-    setError("");
-    try {
-      await createAlert({ source: source.trim() || "manual", raw_message: message.trim() });
-      setMessage("");
-      await refresh();
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setSubmitting(false);
+  useEffect(() => {
+    const focusSearch = (event) => {
+      if (
+        event.key === "/" &&
+        route.page === "alerts" &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
+      ) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", focusSearch);
+    return () => window.removeEventListener("keydown", focusSearch);
+  }, [route.page]);
+
+  const selectedAlert = useMemo(
+    () => alerts.find((alert) => alert.id === route.alertId) ?? null,
+    [alerts, route.alertId],
+  );
+  const workspaceResult = route.alertId ? investigationCache[route.alertId] ?? null : null;
+  const graphVerified = Object.values(investigationCache).some(
+    (result) =>
+      result?.orchestration_engine === "langgraph" &&
+      Array.isArray(result.execution_trace) &&
+      result.execution_trace.length > 0,
+  );
+
+  useEffect(() => {
+    const alertId = route.alertId;
+    if (!alertId || loading || !selectedAlert || selectedAlert.status !== "investigated") {
+      setWorkspaceLoading(false);
+      setWorkspaceError("");
+      return;
     }
-  };
+    if (investigationCache[alertId]) {
+      setWorkspaceLoading(false);
+      setWorkspaceError("");
+      return;
+    }
 
-  const runInvestigation = async (alertId) => {
+    let active = true;
+    setWorkspaceLoading(true);
+    setWorkspaceError("");
+    getAlertInvestigation(alertId)
+      .then((result) => {
+        if (active) {
+          setInvestigationCache((current) => ({
+            ...current,
+            [alertId]: attachAlert(result, selectedAlert),
+          }));
+        }
+      })
+      .catch((error) => {
+        if (active) setWorkspaceError(error.message || "Unable to load the saved investigation.");
+      })
+      .finally(() => {
+        if (active) setWorkspaceLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [route.alertId, loading, selectedAlert, investigationCache]);
+
+  useEffect(() => {
+    if (route.page !== "agent-activity" || loading) return undefined;
+    const targets = alerts.filter((alert) => alert.status === "investigated").slice(0, 8);
+    const missing = targets.filter((alert) => !investigationCache[alert.id]);
+    let active = true;
+    setActivityLoading(missing.length > 0);
+    setActivityError("");
+
+    if (!missing.length) {
+      setActivityInvestigations(targets.map((alert) => investigationCache[alert.id]).filter(Boolean));
+      return undefined;
+    }
+
+    Promise.allSettled(missing.map((alert) => getAlertInvestigation(alert.id)))
+      .then((results) => {
+        if (!active) return;
+        const loaded = [];
+        const errors = [];
+        results.forEach((result, index) => {
+          if (result.status === "fulfilled") {
+            loaded.push(attachAlert(result.value, missing[index]));
+          }
+          else errors.push(`Alert #${missing[index].id}: ${result.reason?.message ?? "Trace unavailable"}`);
+        });
+        setInvestigationCache((current) => ({
+          ...current,
+          ...Object.fromEntries(loaded.map((item) => [item.alert.id, item])),
+        }));
+        setActivityInvestigations([
+          ...targets.map((alert) => investigationCache[alert.id]).filter(Boolean),
+          ...loaded,
+        ]);
+        if (errors.length) setActivityError(errors.join(" · "));
+      })
+      .finally(() => {
+        if (active) setActivityLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [route.page, loading, alerts, investigationCache]);
+
+  const openAlert = useCallback((alert) => {
+    navigate("investigations", { alertId: alert.id });
+  }, [navigate]);
+
+  const runInvestigation = useCallback(async (alertId) => {
+    if (investigatingId != null) return false;
     setInvestigatingId(alertId);
-    setError("");
+    setInvestigationError("");
     try {
       const result = await investigateAlert(alertId);
-      setSelectedInvestigation(result);
-      setIsInvestigationOpen(true);
+      setInvestigationCache((current) => ({ ...current, [alertId]: result }));
       await refresh();
-    } catch (requestError) {
-      setError(requestError.message);
+      navigate("investigations", { alertId });
+      return true;
+    } catch (error) {
+      setInvestigationError(error.message || "The investigation request failed.");
+      return false;
     } finally {
       setInvestigatingId(null);
     }
-  };
+  }, [investigatingId, navigate, refresh]);
 
-  const sortedAlerts = useMemo(
-    () => [...alerts].sort((left, right) => right.id - left.id),
-    [alerts],
-  );
-  const aiStatusClass =
-    aiStatus?.last_inference_status === "success" &&
-    aiStatus?.last_inference_provider === aiStatus?.provider &&
-    aiStatus?.last_inference_model === aiStatus?.model
-      ? "online"
-      : aiStatus && (!aiStatus.configured || aiStatus.last_inference_status !== "not_run")
-        ? "error"
-        : "";
+  const submitAlert = useCallback(async (payload) => {
+    setCreatingAlert(true);
+    setAlertSubmitError("");
+    try {
+      await createAlert(payload);
+      await refresh();
+      navigate("alerts");
+      return true;
+    } catch (error) {
+      setAlertSubmitError(`Unable to submit alert: ${error.message || "Request failed"}`);
+      return false;
+    } finally {
+      setCreatingAlert(false);
+    }
+  }, [navigate, refresh]);
 
-  return (
-    <div className="app-shell">
-      <div className="ambient-glow ambient-glow-one" />
-      <div className="ambient-glow ambient-glow-two" />
-      <header className="topbar">
-        <div>
-          <p className="eyebrow">Security Operations Center</p>
-          <h1>Autonomous SOC</h1>
-        </div>
-        <div className="system-state-group" aria-label="Model status" aria-live="polite">
-          <div
-            className={`system-state ${aiStatusClass}`}
-            title={aiStatusTitle(aiStatus)}
-          >
-            <span className={`status-dot ${aiStatusClass}`} aria-hidden="true" />
-            {aiStatusText(aiStatus)}
+  const downloadReport = useCallback(async (alert) => {
+    try {
+      const saved = investigationCache[alert.id] ?? await getAlertInvestigation(alert.id);
+      const result = attachAlert(saved, alert);
+      if (!investigationCache[alert.id]) {
+        setInvestigationCache((current) => ({ ...current, [alert.id]: result }));
+      }
+      downloadInvestigation(result);
+    } catch (error) {
+      setApiError(`Unable to export alert #${alert.id}: ${error.message || "Report unavailable"}`);
+    }
+  }, [investigationCache]);
+
+  const retryWorkspace = useCallback(() => {
+    if (!route.alertId) return;
+    setInvestigationCache((current) => {
+      const next = { ...current };
+      delete next[route.alertId];
+      return next;
+    });
+  }, [route.alertId]);
+
+  let pageContent;
+  if (route.alertId) {
+    pageContent = (
+      <>
+        {workspaceError && (
+          <div className="inline-error workspace-load-error" role="alert">
+            <span>{workspaceError}</span>
+            <button type="button" className="button button-outline button-small" onClick={retryWorkspace}>Retry</button>
           </div>
-          <div className="slm-state" title={slmStatusTitle(slmStatus)}>
-            <span className={`status-dot ${slmStatusClass(slmStatus)}`} aria-hidden="true" />
-            {slmStatusText(slmStatus)}
+        )}
+        {workspaceLoading ? (
+          <div className="data-section workspace-loading" aria-label="Loading saved investigation">
+            <div className="table-skeleton"><span /><span /><span /></div>
           </div>
-        </div>
-      </header>
-
-      <main className="content">
-        {error && <div className="error-banner">{error}</div>}
-
-        <section className="stats-grid" aria-label="SOC summary">
-          <StatCard label="Total alerts" value={stats.total_alerts} onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight} />
-          <StatCard label="Critical" value={stats.critical} tone="critical" onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight} />
-          <StatCard label="High priority" value={stats.high} tone="high" onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight} />
-          <StatCard label="Medium priority" value={stats.medium} tone="medium" onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight} />
-          <StatCard label="Investigated" value={stats.investigated} tone="success" onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight} />
-        </section>
-
-        <section className="workspace-grid">
-          <div className="panel spotlight-panel" onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight}>
-            <div className="panel-heading">
-              <div>
-                <p className="eyebrow">Manual testing</p>
-                  <h2>Submit a manual alert</h2>
-              </div>
-              <button
-                className="panel-icon"
-                type="button"
-                aria-label="Start a manual alert"
-                onClick={() => sourceInputRef.current?.focus()}
-              >
-                +
-              </button>
-            </div>
-            <form onSubmit={submitAlert} className="alert-form">
-              <label>
-                Alert source
-                <input
-                  ref={sourceInputRef}
-                  value={source}
-                  onChange={(event) => setSource(event.target.value)}
-                  placeholder="e.g. firewall-monitor"
-                />
-              </label>
-              <label>
-                Raw alert message
-                <textarea
-                  value={message}
-                  onChange={(event) => setMessage(event.target.value)}
-                  placeholder="Failed SSH login for admin from suspicious IP..."
-                  rows="6"
-                  required
-                />
-              </label>
-              <button className="primary-button" type="submit" disabled={submitting}>
-                {submitting ? "Analyzing..." : "Analyze manual alert"}
-              </button>
-            </form>
-          </div>
-
-          <div className="panel investigation-panel spotlight-panel" onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight}>
-            <div className="panel-heading">
-              <div>
-                <p className="eyebrow">Explainable response</p>
-                <h2>Investigation result</h2>
-              </div>
-              {selectedInvestigation && (
-                <span className={priorityClass(selectedInvestigation.risk_level)}>
-                  {selectedInvestigation.risk_level}
-                </span>
-              )}
-            </div>
-            {selectedInvestigation ? (
-              <div className="result-preview">
-                <InvestigationResult result={selectedInvestigation} compact />
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={() => setIsInvestigationOpen(true)}
-                >
-                  Open full result
-                </button>
-              </div>
+        ) : (
+          <InvestigationWorkspace
+            alert={selectedAlert}
+            result={workspaceResult}
+            onBack={() => navigate("investigations")}
+            onInvestigate={runInvestigation}
+            investigating={investigatingId != null}
+            onDownload={() => selectedAlert && downloadReport(selectedAlert)}
+          />
+        )}
+      </>
+    );
+  } else {
+    switch (route.page) {
+      case "overview":
+        pageContent = (
+          <OverviewPage
+            stats={stats}
+            alerts={alerts}
+            alertsLoaded={alertsLoaded}
+            loading={loading}
+            onOpenAlert={openAlert}
+            onInvestigate={runInvestigation}
+            investigatingId={investigatingId}
+            onNavigate={navigate}
+          />
+        );
+        break;
+      case "alerts":
+        pageContent = (
+          <div className="page-stack">
+            <PageHeader
+              title="Alerts"
+              description="All records returned by the alert API. Investigation is a manual analyst action."
+            />
+            {loading ? (
+              <div className="data-section"><div className="table-skeleton"><span /><span /><span /></div></div>
             ) : (
-              <div className="empty-state">
-                Select <strong>Investigate</strong> on an alert to view the agent findings,
-                verdict, recommendation, and collected evidence.
-              </div>
+              <AlertTable
+                key={`${route.priority}-${route.review}`}
+                alerts={alerts}
+                onOpen={openAlert}
+                onInvestigate={runInvestigation}
+                investigatingId={investigatingId}
+                initialPriority={route.priority}
+                initialReview={route.review}
+                searchRef={searchRef}
+              />
+            )}
+            {lastRefreshed && (
+              <p className="table-footer-note">Last API refresh {lastRefreshed.toLocaleTimeString()}</p>
             )}
           </div>
-        </section>
+        );
+        break;
+      case "investigations":
+        pageContent = <InvestigationsPage alerts={alerts} onOpen={openAlert} />;
+        break;
+      case "threat-intelligence":
+        pageContent = <ThreatIntelligencePage alerts={alerts} />;
+        break;
+      case "knowledge-base":
+        pageContent = <KnowledgeBasePage />;
+        break;
+      case "reports":
+        pageContent = <ReportsPage alerts={alerts} onOpen={openAlert} onDownload={downloadReport} />;
+        break;
+      case "agent-activity":
+        pageContent = (
+          <>
+            {activityError && <div className="inline-error" role="alert">{activityError}</div>}
+            <AgentActivityPage investigations={activityInvestigations} loading={activityLoading} />
+          </>
+        );
+        break;
+      case "integrations":
+        pageContent = (
+          <IntegrationsPage
+            slmStatus={slmStatus}
+            aiStatus={aiStatus}
+            dataHealthy={dataHealthy}
+            graphVerified={graphVerified}
+          />
+        );
+        break;
+      case "settings":
+        pageContent = (
+          <SettingsPage
+            theme={theme}
+            onThemeChange={setTheme}
+            slmStatus={slmStatus}
+            aiStatus={aiStatus}
+          />
+        );
+        break;
+      default:
+        pageContent = <UnknownPage />;
+    }
+  }
 
-        <section className="panel alerts-panel spotlight-panel" onMouseMove={updateSpotlight} onMouseLeave={clearSpotlight}>
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow">Live queue</p>
-              <h2>Alert triage queue</h2>
-            </div>
-            <button className="secondary-button" type="button" onClick={refresh}>
-              Refresh
-            </button>
-          </div>
-          {loading ? (
-            <div className="empty-state">Loading alerts...</div>
-          ) : sortedAlerts.length === 0 ? (
-            <div className="empty-state">
-              No alerts yet. Submit a manual alert or send one from Wazuh to begin triage.
-            </div>
-          ) : (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Alert</th>
-                    <th>Classification</th>
-                    <th>Classifier score</th>
-                    <th>Status</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedAlerts.map((alert) => (
-                    <tr key={alert.id}>
-                      <td>
-                        <div className="alert-title">{alert.source}</div>
-                        <div className="alert-message">{alert.raw_message}</div>
-                        <div className="alert-reason">{alert.reason}</div>
-                      </td>
-                      <td>
-                        <div>{alert.alert_type}</div>
-                        <span className={priorityClass(alert.priority)}>{alert.priority}</span>
-                        {alert.triage_model_id && (
-                          <div className="triage-model">
-                            {alert.triage_classifier === "slm" ? "SLM" : "Regex fallback"} ·{" "}
-                            {alert.triage_model_revision ?? alert.triage_model_id}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        {alert.triage_score == null ? "—" : alert.triage_score.toFixed(3)}
-                        <div className="triage-score-label">{triageScoreLabel(alert)}</div>
-                      </td>
-                      <td>
-                        <span className={`status-pill status-${alert.status}`}>{alert.status}</span>
-                        <div className="triage-score-label">
-                          {triageRoutingLabel(alert)}
-                        </div>
-                      </td>
-                      <td className="action-cell">
-                        <button
-                          className="secondary-button"
-                          type="button"
-                          onClick={() => runInvestigation(alert.id)}
-                          disabled={investigatingId === alert.id}
-                        >
-                          {investigatingId === alert.id ? "Running..." : "Investigate"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      </main>
-      {isInvestigationOpen && selectedInvestigation && (
-        <InvestigationModal
-          result={selectedInvestigation}
-          onClose={() => setIsInvestigationOpen(false)}
+  return (
+    <div className="app-shell" data-theme={theme}>
+      <Sidebar
+        page={route.page}
+        collapsed={sidebarCollapsed}
+        mobileOpen={mobileNavOpen}
+        onToggle={() => setSidebarCollapsed((value) => !value)}
+        onNavigate={(page) => navigate(page)}
+        onCloseMobile={() => setMobileNavOpen(false)}
+        alertCount={stats?.total_alerts ?? alerts.length}
+        dataHealthy={dataHealthy}
+      />
+      <div className={`main-column${sidebarCollapsed ? " main-column-collapsed" : ""}`}>
+        <Topbar
+          page={route.page}
+          onOpenMobileNav={() => setMobileNavOpen(true)}
+          onToggleTheme={() => setTheme((value) => value === "dark" ? "light" : "dark")}
+          theme={theme}
+          onRefresh={() => void refresh()}
+          refreshing={refreshing}
+          onNewAlert={() => {
+            setAlertSubmitError("");
+            setAlertDialogOpen(true);
+          }}
+          aiStatus={aiStatus}
+          slmStatus={slmStatus}
         />
-      )}
-    </div>
-  );
-}
-
-function StatCard({ label, value, tone = "", onMouseMove, onMouseLeave }) {
-  return (
-    <div className={`stat-card spotlight-panel ${tone}`} onMouseMove={onMouseMove} onMouseLeave={onMouseLeave}>
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
-  );
-}
-
-function downloadInvestigation(result) {
-  const modelExplanation = result.evidence.find((item) =>
-    item.startsWith(modelExplanationPrefix)
-  );
-  const evidence = result.evidence.filter(
-    (item) => !item.startsWith(modelExplanationPrefix)
-  );
-  const content = [
-    "AUTONOMOUS SOC - INVESTIGATION REPORT",
-    "",
-    `Verdict: ${result.verdict.replaceAll("_", " ")}`,
-    `Risk level: ${result.risk_level}`,
-    `AI provider: ${providerName(result.ai_provider)}`,
-    `AI model: ${result.ai_model ?? "none"}`,
-    `Investigation mode: ${result.investigation_mode ?? "not recorded"}`,
-    `Inference status: ${inferenceName(result.inference_status)}`,
-    `Investigation ID: ${result.investigation_id ?? "not recorded"}`,
-    `Orchestration engine: ${result.orchestration_engine ?? "not recorded"}`,
-    `Agent workflow path: ${(result.graph_path ?? []).join(" -> ") || "not recorded"}`,
-    `Human review required: ${result.human_review_required == null ? "not recorded" : result.human_review_required ? "yes" : "no"}`,
-    `Investigation risk rationale: ${result.risk_rationale ?? "not recorded"}`,
-    "",
-    "Agent execution trace:",
-    ...(result.execution_trace ?? []).map((entry) =>
-      `- ${entry.order}. ${entry.node_name}: ${entry.status}; ${entry.elapsed_ms.toFixed(1)} ms` +
-      `${entry.selected_branch ? `; branch=${entry.selected_branch}` : ""}` +
-      `${entry.details ? `; ${entry.details}` : ""}` +
-      `${entry.error_type ? `; error_type=${entry.error_type}` : ""}`,
-    ),
-    "",
-    "Initial alert triage:",
-    `Classifier: ${result.alert?.triage_classifier ?? "not recorded"}`,
-    `Model: ${result.alert?.triage_model_id ?? "not recorded"}`,
-    `Model revision: ${result.alert?.triage_model_revision ?? "not recorded"}`,
-    `Inference mode: ${result.alert?.triage_inference_mode ?? "not recorded"}`,
-    `Inference status: ${result.alert?.triage_inference_status ?? "not recorded"}`,
-    `Classification score: ${result.alert?.triage_score == null ? "not recorded" : `${result.alert.triage_score.toFixed(3)} (not a calibrated probability)`}`,
-    `Inference latency: ${result.alert?.triage_latency_ms == null ? "not recorded" : `${result.alert.triage_latency_ms.toFixed(1)} ms`}`,
-    `Investigation routing: ${triageRoutingLabel(result.alert ?? {})}`,
-    `Routing reason: ${result.alert?.routing_reason ?? "not recorded"}`,
-    "Alternative candidates:",
-    ...(result.alert?.triage_candidates ?? []).map(
-      (candidate) => `- ${candidate.category}: ${candidate.score.toFixed(3)} (not calibrated)`,
-    ),
-    `Summary: ${result.summary}`,
-    `Recommendation: ${result.recommendation}`,
-    "",
-    ...(result.ai_analysis
-      ? [
-          "Structured AI assessment (advisory; not independently verified):",
-          result.ai_analysis.summary,
-          "Evidence:",
-          ...result.ai_analysis.evidence.map((item) => `- ${item}`),
-          "Hypotheses:",
-          ...result.ai_analysis.hypotheses.map(
-            (item) => `- ${item.hypothesis} (${Math.round(item.confidence * 100)}% model estimate; not calibrated)`,
-          ),
-          "Missing information:",
-          ...result.ai_analysis.missing_information.map((item) => `- ${item}`),
-          `Uncertainty: ${result.ai_analysis.uncertainty}`,
-          "AI recommendations:",
-          ...result.ai_analysis.recommendations.map((item) => `- ${item}`),
-          "",
-        ]
-      : []),
-    `Alert source: ${result.alert?.source ?? "unknown"}`,
-    `Submitted alert text (not independently verified): ${result.alert?.raw_message ?? "Unavailable"}`,
-    "",
-    ...(modelExplanation
-      ? [
-          "AI assessment (not independently verified):",
-          modelExplanation.slice(modelExplanationPrefix.length),
-          "",
-        ]
-      : []),
-    "Alert-text observations and rule-based findings (not independently verified):",
-    ...evidence.map((item) => `- ${item}`),
-  ].join("\n");
-  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `soc-investigation-${result.alert?.id ?? "report"}.txt`;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
-function InvestigationModal({ result, onClose }) {
-  return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <section
-        className="investigation-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="investigation-title"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="modal-heading">
-          <div>
-            <p className="eyebrow">Investigation report</p>
-            <h2 id="investigation-title">Security analysis result</h2>
-          </div>
-          <button className="close-button" type="button" onClick={onClose} aria-label="Close result">
-            ×
-          </button>
-        </div>
-        <InvestigationResult result={result} />
-        <div className="modal-actions">
-          <button className="secondary-button" type="button" onClick={() => downloadInvestigation(result)}>
-            Download result
-          </button>
-          <button className="primary-button" type="button" onClick={onClose}>
-            Done
-          </button>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function InvestigationResult({ result, compact = false }) {
-  const modelExplanation = result.evidence.find((item) =>
-    item.startsWith(modelExplanationPrefix)
-  );
-  const evidence = result.evidence.filter(
-    (item) => !item.startsWith(modelExplanationPrefix)
-  );
-
-  return (
-    <div className="investigation-result">
-      <div className="verdict-box">
-        <span>Verdict</span>
-        <strong className={`verdict-${result.verdict.toLowerCase()}`}>
-          {result.verdict.replaceAll("_", " ")}
-        </strong>
-      </div>
-      <p>{result.summary}</p>
-      <div className="ai-metadata">
-        {providerName(result.ai_provider)} · {result.ai_model ?? "no model"} ·{" "}
-        {result.investigation_mode ?? "mode not recorded"} ·{" "}
-        {inferenceName(result.inference_status)}
-      </div>
-      {result.orchestration_engine && (
-        <div className="ai-metadata">
-          Orchestration: {result.orchestration_engine}
-          {result.investigation_id ? ` · run ${result.investigation_id}` : ""}
-        </div>
-      )}
-      {!compact && result.risk_rationale && (
-        <div className="result-section">
-          <span className="result-label">Investigation risk (separate from triage)</span>
-          <p>{result.risk_level}: {result.risk_rationale}</p>
-          {result.human_review_required && <p>Analyst review is required; no response action was executed.</p>}
-        </div>
-      )}
-      {!compact && result.execution_trace?.length > 0 && (
-        <details className="result-section execution-trace">
-          <summary>
-            Agent execution trace ·{" "}
-            {result.execution_trace.filter((entry) => entry.status === "completed").length} completed ·{" "}
-            {result.execution_trace.filter((entry) => entry.status === "unavailable").length} unavailable ·{" "}
-            {result.execution_trace.filter((entry) => entry.status === "skipped").length} skipped ·{" "}
-            {result.execution_trace.filter((entry) => entry.status === "failed").length} failed
-          </summary>
-          {result.graph_path?.length > 0 && (
-            <p className="trace-path">Workflow path: {result.graph_path.join(" → ")}</p>
+        <main className="main-content" id="main-content">
+          {apiError && (
+            <div className="error-banner" role="alert">
+              <span>{apiError}</span>
+              <div className="error-actions">
+                <button type="button" className="button button-outline button-small" onClick={() => void refresh()}>Retry</button>
+                <button type="button" className="icon-button" aria-label="Dismiss error" onClick={() => setApiError("")}>×</button>
+              </div>
+            </div>
           )}
-          <ol className="execution-trace-list">
-            {result.execution_trace.map((entry) => (
-              <li key={`${entry.order}-${entry.node_name}`}>
-                <div className="trace-event-heading">
-                  <strong>{entry.order}. {entry.node_name}</strong>
-                  <span className={`trace-status trace-${entry.status}`}>{entry.status}</span>
-                </div>
-                <div className="trace-event-meta">
-                  {entry.elapsed_ms.toFixed(1)} ms
-                  {entry.selected_branch ? ` · branch: ${entry.selected_branch}` : ""}
-                  {entry.error_type ? ` · error type: ${entry.error_type}` : ""}
-                </div>
-                {entry.details && <p>{entry.details}</p>}
-              </li>
-            ))}
-          </ol>
-        </details>
-      )}
-      {!compact && result.alert && <div className="result-section">
-        <span className="result-label">Initial alert triage (advisory)</span>
-        <p>
-          {result.alert.triage_classifier ?? "Historical classifier not recorded"} ·{" "}
-          {result.alert.triage_model_id ?? "model not recorded"} ·{" "}
-          {result.alert.triage_inference_mode ?? "mode not recorded"} ·{" "}
-          {result.alert.triage_inference_status ?? "status not recorded"}
-        </p>
-        <p>
-          Score: {result.alert.triage_score == null
-            ? "not recorded"
-            : `${result.alert.triage_score.toFixed(3)} (${triageScoreLabel(result.alert).toLowerCase()})`}
-          {result.alert.triage_latency_ms == null
-            ? ""
-            : ` · ${result.alert.triage_latency_ms.toFixed(1)} ms`}
-        </p>
-        <p>{triageRoutingLabel(result.alert)}. {result.alert.routing_reason}</p>
-        {result.alert.triage_candidates?.length > 0 && (
-          <ul>
-            {result.alert.triage_candidates.map((candidate) => (
-              <li key={candidate.category}>
-                {candidate.category}: {candidate.score.toFixed(3)} (not calibrated)
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>}
-      {!compact && <div className="result-section">
-        <span className="result-label">Recommendation</span>
-        <p>{result.recommendation}</p>
-      </div>}
-      {!compact && result.ai_analysis && <div className="result-section ai-analysis">
-        <span className="result-label">Structured AI assessment (advisory)</span>
-        <p>{result.ai_analysis.summary}</p>
-        <span className="result-label">Evidence</span>
-        <ul>{result.ai_analysis.evidence.map((item, index) => <li key={`ai-evidence-${index}`}>{item}</li>)}</ul>
-        <span className="result-label">Hypotheses</span>
-        <ul>
-          {result.ai_analysis.hypotheses.map((item, index) => (
-            <li key={`hypothesis-${index}`}>
-              {item.hypothesis} ({Math.round(item.confidence * 100)}% model-reported estimate; not a calibrated probability)
-            </li>
-          ))}
-        </ul>
-        <span className="result-label">Missing information</span>
-        <ul>{result.ai_analysis.missing_information.map((item, index) => <li key={`missing-${index}`}>{item}</li>)}</ul>
-        <span className="result-label">Uncertainty</span>
-        <p>{result.ai_analysis.uncertainty}</p>
-        <span className="result-label">Investigation recommendations</span>
-        <ul>{result.ai_analysis.recommendations.map((item, index) => <li key={`ai-recommendation-${index}`}>{item}</li>)}</ul>
-      </div>}
-      {!compact && result.alert && <div className="result-section">
-        <span className="result-label">Submitted alert (not independently verified)</span>
-        <p>{result.alert.raw_message}</p>
-      </div>}
-      {!compact && modelExplanation && <div className="result-section">
-        <span className="result-label">AI assessment (not independently verified)</span>
-        <p>{modelExplanation.slice(modelExplanationPrefix.length)}</p>
-      </div>}
-      {!compact && <div className="result-section">
-        <span className="result-label">
-          Alert-text observations, rule-based findings, and coverage limitations
-        </span>
-        <ul>
-          {evidence.map((item, index) => (
-            <li key={`${item}-${index}`}>{item}</li>
-          ))}
-        </ul>
-      </div>}
+          {investigationError && (
+            <div className="inline-error global-investigation-error" role="alert">
+              <span>{investigationError}</span>
+              <button type="button" className="icon-button" aria-label="Dismiss investigation error" onClick={() => setInvestigationError("")}>×</button>
+            </div>
+          )}
+          {pageContent}
+        </main>
+      </div>
+      <NewAlertDialog
+        open={alertDialogOpen}
+        onClose={() => setAlertDialogOpen(false)}
+        onSubmit={submitAlert}
+        submitting={creatingAlert}
+        submissionError={alertSubmitError}
+      />
     </div>
   );
 }
-
-export default App;

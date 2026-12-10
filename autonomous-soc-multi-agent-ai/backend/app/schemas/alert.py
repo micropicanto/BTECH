@@ -90,6 +90,14 @@ class AlertRead(BaseModel):
 
     auto_investigation_status: str | None = None
 
+    latest_risk_level: str | None = None
+
+    latest_verdict: str | None = None
+
+    latest_investigation_id: str | None = None
+
+    latest_human_review_required: bool | None = None
+
     created_at: datetime
 
     model_config = ConfigDict(
