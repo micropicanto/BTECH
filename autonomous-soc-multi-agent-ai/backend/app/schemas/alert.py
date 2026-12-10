@@ -2,6 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.ai import AIAnalysis
 
 class AlertCreate(BaseModel):
 
@@ -61,6 +62,16 @@ class InvestigationRead(BaseModel):
 
     evidence: list[str]
 
+    ai_provider: str
+
+    ai_model: str | None
+
+    investigation_mode: str
+
+    inference_status: str
+
+    ai_analysis: AIAnalysis | None
+
 
 class IncidentRead(BaseModel):
 
@@ -77,5 +88,15 @@ class IncidentRead(BaseModel):
     recommendation: str
 
     evidence: list[str]
+
+    ai_provider: str | None
+
+    ai_model: str | None
+
+    investigation_mode: str | None
+
+    inference_status: str | None
+
+    ai_analysis: AIAnalysis | None
 
     created_at: datetime

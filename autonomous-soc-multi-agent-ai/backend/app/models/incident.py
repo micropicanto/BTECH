@@ -46,6 +46,31 @@ class Incident(Base):
         default="[]"
     )
 
+    ai_provider: Mapped[str | None] = mapped_column(
+        String(32),
+        nullable=True,
+    )
+
+    ai_model: Mapped[str | None] = mapped_column(
+        String(128),
+        nullable=True,
+    )
+
+    investigation_mode: Mapped[str | None] = mapped_column(
+        String(32),
+        nullable=True,
+    )
+
+    inference_status: Mapped[str | None] = mapped_column(
+        String(32),
+        nullable=True,
+    )
+
+    ai_analysis: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc)

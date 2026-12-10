@@ -27,9 +27,7 @@ from app.services.agents import (
     Orchestrator
 )
 
-from app.services.ollama import (
-    ollama_health
-)
+from app.services.inference import provider_configuration
 from app.core.config import settings
 
 
@@ -59,7 +57,7 @@ def _create_alert(db: Session, source: str, raw_message: str) -> Alert:
 
 
 def _investigate_alert(db: Session, alert: Alert) -> InvestigationRead:
-    verdict, risk, summary, recommendation, evidence = orchestrator.investigate(
+    result = orchestrator.investigate(
         alert.raw_message,
         alert.alert_type,
         alert.priority,
@@ -69,11 +67,20 @@ def _investigate_alert(db: Session, alert: Alert) -> InvestigationRead:
     )
     incident = Incident(
         alert_id=alert.id,
-        verdict=verdict,
-        risk_level=risk,
-        summary=summary,
-        recommendation=recommendation,
-        evidence=json.dumps(evidence),
+        verdict=result.verdict,
+        risk_level=result.risk_level,
+        summary=result.summary,
+        recommendation=result.recommendation,
+        evidence=json.dumps(result.evidence),
+        ai_provider=result.ai_provider,
+        ai_model=result.ai_model,
+        investigation_mode=result.investigation_mode,
+        inference_status=result.inference_status,
+        ai_analysis=(
+            result.ai_analysis.model_dump_json()
+            if result.ai_analysis
+            else None
+        ),
     )
     alert.status = "investigated"
     db.add(incident)
@@ -81,11 +88,16 @@ def _investigate_alert(db: Session, alert: Alert) -> InvestigationRead:
     db.refresh(alert)
     return InvestigationRead(
         alert=alert,
-        verdict=verdict,
-        risk_level=risk,
-        summary=summary,
-        recommendation=recommendation,
-        evidence=evidence,
+        verdict=result.verdict,
+        risk_level=result.risk_level,
+        summary=result.summary,
+        recommendation=result.recommendation,
+        evidence=result.evidence,
+        ai_provider=result.ai_provider,
+        ai_model=result.ai_model,
+        investigation_mode=result.investigation_mode,
+        inference_status=result.inference_status,
+        ai_analysis=result.ai_analysis,
     )
 
 
@@ -99,9 +111,40 @@ def health():
 
 
 @router.get("/ai/status")
-async def ai_status():
-
-    return await ollama_health()
+def ai_status(db: Session = Depends(get_db)):
+    configuration = provider_configuration()
+    latest = db.scalar(
+        select(Incident)
+        .order_by(Incident.id.desc())
+    )
+    return {
+        **configuration,
+        "last_inference_status": (
+            latest.inference_status
+            if latest and latest.inference_status
+            else "not_run"
+        ),
+        "last_inference_provider": (
+            latest.ai_provider
+            if latest and latest.inference_status
+            else None
+        ),
+        "last_inference_model": (
+            latest.ai_model
+            if latest and latest.inference_status
+            else None
+        ),
+        "last_investigation_mode": (
+            latest.investigation_mode
+            if latest and latest.investigation_mode
+            else None
+        ),
+        "last_inference_at": (
+            latest.created_at
+            if latest and latest.inference_status
+            else None
+        ),
+    }
 
 
 @router.post(
@@ -233,6 +276,15 @@ def get_investigation(
         summary=incident.summary,
         recommendation=incident.recommendation,
         evidence=evidence,
+        ai_provider=incident.ai_provider,
+        ai_model=incident.ai_model,
+        investigation_mode=incident.investigation_mode,
+        inference_status=incident.inference_status,
+        ai_analysis=(
+            json.loads(incident.ai_analysis)
+            if incident.ai_analysis
+            else None
+        ),
         created_at=incident.created_at,
     )
 

@@ -10,6 +10,7 @@ from app.db.database import (
     Base,
     engine
 )
+from app.db.migrations import migrate_incident_ai_metadata
 
 from app.models.alert import Alert
 
@@ -21,6 +22,7 @@ from app.api.routes import router
 Base.metadata.create_all(
     bind=engine
 )
+migrate_incident_ai_metadata(engine)
 
 
 app = FastAPI(

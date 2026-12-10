@@ -19,6 +19,38 @@ const priorityClass = (priority) => `priority priority-${priority.toLowerCase()}
 const modelExplanationPrefix =
   "Model explanation (AI-generated, not independently verified): ";
 
+const providerName = (provider) =>
+  ({ groq: "GroqCloud", ollama: "Ollama", none: "AI disabled" })[provider] ??
+  provider ??
+  "AI";
+
+const inferenceName = (status) =>
+  ({
+    success: "last inference succeeded",
+    not_run: "no inference run yet",
+    disabled: "disabled; rule-based mode",
+    missing_api_key: "API key missing; rule-based fallback",
+    timeout: "last inference timed out; rule-based fallback",
+    rate_limited: "rate limited; rule-based fallback",
+    authentication_error: "authentication failed; rule-based fallback",
+    malformed_response: "invalid model response; rule-based fallback",
+    provider_error: "provider unavailable; rule-based fallback",
+  })[status] ?? `last inference: ${status ?? "unknown"}`;
+
+const aiStatusText = (status) => {
+  const active = `${providerName(status.provider)} · ${status.model ?? "no model"}`;
+  const activeState = status.configured
+    ? "configured"
+    : inferenceName(status.status);
+  if (status.last_inference_status === "not_run") {
+    return `${active} · ${activeState}${status.configured ? "; no inference yet" : ""}`;
+  }
+  const lastRunProvider = status.last_inference_provider
+    ? `${providerName(status.last_inference_provider)} · ${status.last_inference_model ?? "no model"}`
+    : active;
+  return `${active} · ${activeState} · Last run (${lastRunProvider}): ${inferenceName(status.last_inference_status)}`;
+};
+
 function App() {
   const sourceInputRef = useRef(null);
   const [stats, setStats] = useState(emptyStats);
@@ -102,6 +134,14 @@ function App() {
     () => [...alerts].sort((left, right) => right.id - left.id),
     [alerts],
   );
+  const aiStatusClass =
+    aiStatus?.last_inference_status === "success" &&
+    aiStatus?.last_inference_provider === aiStatus?.provider &&
+    aiStatus?.last_inference_model === aiStatus?.model
+      ? "online"
+      : aiStatus && (!aiStatus.configured || aiStatus.last_inference_status !== "not_run")
+        ? "error"
+        : "";
 
   return (
     <div className="app-shell">
@@ -112,15 +152,14 @@ function App() {
           <p className="eyebrow">Security Operations Center</p>
           <h1>Autonomous SOC</h1>
         </div>
-        <div className="system-state">
-          <span className={`status-dot ${aiStatus?.status === "available" ? "online" : ""}`} />
-          {aiStatus?.status === "available"
-            ? `Ollama available (${aiStatus.model})`
-            : aiStatus?.status === "model_missing"
-              ? `Ollama model missing (${aiStatus.model})`
-              : aiStatus?.enabled
-                ? "Ollama unavailable"
-                : "Ollama disabled / rule-based mode"}
+        <div
+          className="system-state"
+          title={aiStatus?.last_inference_at ? `Last inference: ${aiStatus.last_inference_at}` : ""}
+        >
+          <span className={`status-dot ${aiStatusClass}`} />
+          {aiStatus
+            ? aiStatusText(aiStatus)
+            : "Checking AI configuration"}
         </div>
       </header>
 
@@ -302,9 +341,31 @@ function downloadInvestigation(result) {
     "",
     `Verdict: ${result.verdict.replaceAll("_", " ")}`,
     `Risk level: ${result.risk_level}`,
+    `AI provider: ${providerName(result.ai_provider)}`,
+    `AI model: ${result.ai_model ?? "none"}`,
+    `Investigation mode: ${result.investigation_mode ?? "not recorded"}`,
+    `Inference status: ${inferenceName(result.inference_status)}`,
     `Summary: ${result.summary}`,
     `Recommendation: ${result.recommendation}`,
     "",
+    ...(result.ai_analysis
+      ? [
+          "Structured AI assessment (advisory; not independently verified):",
+          result.ai_analysis.summary,
+          "Evidence:",
+          ...result.ai_analysis.evidence.map((item) => `- ${item}`),
+          "Hypotheses:",
+          ...result.ai_analysis.hypotheses.map(
+            (item) => `- ${item.hypothesis} (${Math.round(item.confidence * 100)}% confidence)`,
+          ),
+          "Missing information:",
+          ...result.ai_analysis.missing_information.map((item) => `- ${item}`),
+          `Uncertainty: ${result.ai_analysis.uncertainty}`,
+          "AI recommendations:",
+          ...result.ai_analysis.recommendations.map((item) => `- ${item}`),
+          "",
+        ]
+      : []),
     `Alert source: ${result.alert?.source ?? "unknown"}`,
     `Submitted alert text (not independently verified): ${result.alert?.raw_message ?? "Unavailable"}`,
     "",
@@ -377,9 +438,34 @@ function InvestigationResult({ result, compact = false }) {
         </strong>
       </div>
       <p>{result.summary}</p>
+      <div className="ai-metadata">
+        {providerName(result.ai_provider)} · {result.ai_model ?? "no model"} ·{" "}
+        {result.investigation_mode ?? "mode not recorded"} ·{" "}
+        {inferenceName(result.inference_status)}
+      </div>
       {!compact && <div className="result-section">
         <span className="result-label">Recommendation</span>
         <p>{result.recommendation}</p>
+      </div>}
+      {!compact && result.ai_analysis && <div className="result-section ai-analysis">
+        <span className="result-label">Structured AI assessment (advisory)</span>
+        <p>{result.ai_analysis.summary}</p>
+        <span className="result-label">Evidence</span>
+        <ul>{result.ai_analysis.evidence.map((item, index) => <li key={`ai-evidence-${index}`}>{item}</li>)}</ul>
+        <span className="result-label">Hypotheses</span>
+        <ul>
+          {result.ai_analysis.hypotheses.map((item, index) => (
+            <li key={`hypothesis-${index}`}>
+              {item.hypothesis} ({Math.round(item.confidence * 100)}% confidence)
+            </li>
+          ))}
+        </ul>
+        <span className="result-label">Missing information</span>
+        <ul>{result.ai_analysis.missing_information.map((item, index) => <li key={`missing-${index}`}>{item}</li>)}</ul>
+        <span className="result-label">Uncertainty</span>
+        <p>{result.ai_analysis.uncertainty}</p>
+        <span className="result-label">Investigation recommendations</span>
+        <ul>{result.ai_analysis.recommendations.map((item, index) => <li key={`ai-recommendation-${index}`}>{item}</li>)}</ul>
       </div>}
       {!compact && result.alert && <div className="result-section">
         <span className="result-label">Submitted alert (not independently verified)</span>
