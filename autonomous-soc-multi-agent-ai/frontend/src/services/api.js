@@ -31,6 +31,7 @@ const apiRequest = async (path, options = {}) => {
 export const getStats = () => apiRequest("/dashboard/stats");
 export const getAlerts = () => apiRequest("/alerts");
 export const getAiStatus = () => apiRequest("/ai/status");
+export const getSlmStatus = () => apiRequest("/slm/status");
 
 export const createAlert = (payload) =>
   apiRequest("/alerts", {

@@ -1,6 +1,6 @@
 # SLM-Triaged Multi-Agent AI for Autonomous SOC Incident Investigation
 
-An explainable security operations center project. The FastAPI backend classifies incoming alerts with the current rule-based triage, persists alerts and investigations, and runs a multi-agent investigation workflow. The React dashboard provides alert ingestion, triage visibility, dashboard statistics, and investigation results.
+An explainable security operations center project. The FastAPI backend performs CPU ONNX SLM triage on incoming alerts, persists alerts and investigations, and runs a separate multi-agent investigation workflow. The React dashboard provides alert ingestion, triage visibility, dashboard statistics, and investigation results.
 
 ## Run locally
 
@@ -25,16 +25,41 @@ npm run dev
 
 Open <http://127.0.0.1:5173>. Vite proxies `/api` requests to the backend on port 8000.
 
-## Current Phase 1 workflow
+## Phase 1: deeper investigation
 
 1. Enter an alert source and raw security message.
-2. Select **Analyze alert** to persist and classify it.
-3. Review the classification, confidence, and reason in the queue.
-4. Select **Investigate** to run the rule-based investigation and, when configured, add a validated AI assessment with evidence, hypotheses, missing information, uncertainty, and investigation recommendations.
+2. Select **Analyze alert** to persist it and run the separate CPU SLM triage.
+3. Review the predicted category, risk severity, uncalibrated classifier score, alternatives, and routing reason.
+4. Select **Investigate** to run the existing investigation workflow and, when configured, add Groq GPT-OSS 20B structured analysis.
 
-The cloud investigation model is separate from the SLM triage layer. Phase 1 uses GroqCloud's free tier with `openai/gpt-oss-20b` by default; Ollama with `qwen2.5:3b` remains an optional local provider. AI failures, missing credentials, rate limits, invalid model output, and timeouts preserve the rule-based investigation. Alert content is treated as untrusted data, credentials and email addresses are redacted before inference, model output is schema-validated, and the model has no tools or ability to perform response actions.
+The cloud investigation model is separate from the lightweight SLM triage layer. GroqCloud's free tier uses `openai/gpt-oss-20b` by default; Ollama with `qwen2.5:3b` remains an optional local provider. AI failures, missing credentials, rate limits, invalid model output, and timeouts preserve the rule-based investigation. Alert content is treated as untrusted data, credentials and email addresses are redacted before inference, model output is schema-validated, and the model has no tools or ability to perform response actions.
 
-The current triage remains rule-based. Genuine SLM triage, LangGraph orchestration, RAG, external threat intelligence, and event correlation are future phases and are not implemented by this cloud investigation integration.
+## Phase 2: SLM triage and intelligent filtering
+
+The backend runs `MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33` as genuine CPU ONNX zero-shot inference before the investigation workflow. Its quantized model and tokenizer are bundled at a pinned Hugging Face revision, and their SHA-256 digests are checked before model initialization. The license and provenance are recorded in `backend/models/deberta-v3-xsmall-zeroshot-v1.1-all-33/MODEL_CARD.md`. It uses ONNX Runtime, NumPy, and the Hugging Face `tokenizers` runtime; PyTorch and GPU packages are not installed.
+
+The NLI entailment logit ranks natural-language descriptions of the supported categories. The resulting score is not a calibrated probability. Category semantics and risk severity are separate: severity comes from the category policy and independent deterministic security rules, not from the score alone. A regex-based classifier remains available as an explicitly identified fallback and comparison baseline.
+
+High/critical deterministic indicators, low-margin or low-score classifications, unknown activity, and SLM failures remain eligible for Groq investigation. Only a sufficiently strong, separated benign result with no high/critical rule override is filtered from *automatic* investigation. The alert is still persisted, visible, and manually investigable. Manual alerts are never automatically sent to Groq; Wazuh alerts retain synchronous automatic investigation for routed events. Wazuh event IDs are persisted for duplicate-delivery protection. No untracked background task is used.
+
+The dashboard and downloaded reports identify the classifier, pinned model revision, mode, inference status and latency, uncalibrated score, alternatives, severity, and investigation route. `/api/slm/status` reports model configuration and the serving instance's load/checksum state.
+
+### SLM configuration
+
+- `SLM_ENABLED=true` enables the bundled model; disable it to use the regex fallback.
+- `SLM_TIMEOUT_SECONDS=20` bounds ONNX execution (1–60 seconds).
+- `SLM_MAX_SEQUENCE_LENGTH=256` bounds each premise/hypothesis pair (64–512).
+- `SLM_BENIGN_SCORE_THRESHOLD=0.72` and `SLM_BENIGN_MARGIN_THRESHOLD=0.25` control the conservative benign filter.
+- `SLM_UNCERTAINTY_SCORE_THRESHOLD=0.20` and `SLM_UNCERTAINTY_MARGIN_THRESHOLD=0.05` route weak or close classifications for investigation.
+- `SLM_MODEL_DIR` optionally overrides the bundled artifact directory; its pinned file checksums are still enforced.
+
+The threshold evaluation uses `backend/evaluation/synthetic_alerts.json`: the `validation` split is used only for threshold selection and the `final_test` split is held out for reported metrics. Run it from `backend` after installing the pinned requirements:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.services.evaluate_triage --output evaluation\phase2_results.json
+```
+
+The latest report contains 24 validation and 24 held-out alerts (two per category). On the held-out split, the SLM scored 79.17% accuracy, 76.39% macro precision, 79.17% macro recall, and 76.39% macro F1; the regex baseline scored 8.33%, 0.69%, 8.33%, and 1.28%, respectively. SLM macro false-negative rate was 20.83%; phishing recall was 0/2 and malware recall was 1/2, so the small synthetic set is not evidence of production SOC accuracy. Validation-only threshold tuning filtered 1/24 alerts and no malicious alerts; the held-out set filtered 0/24, with no malicious alert filtered or classified as benign. Held-out cold end-to-end latency was 2,998 ms; warm median/p95 were 561/593 ms. Local Windows model initialization was 2,326 ms and peak process working set was 354.45 MB. The JSON report also includes per-class results and the confusion matrix.
 
 ### AI provider configuration
 
@@ -56,16 +81,19 @@ Add these environment variables to the Vercel project before deploying:
 - `DATABASE_URL`: Neon PostgreSQL pooled connection string.
 - `GROQ_API_KEY`: GroqCloud API key, stored as a server-side Secret.
 - `WAZUH_WEBHOOK_TOKEN`: a strong private token, also configured in Wazuh as the `X-Wazuh-Token` header.
+- SLM environment variables listed above; the model files are bundled with the FastAPI service, so no remote model download or credential is needed.
 
 Vercel's filesystem is temporary, so the backend refuses to start there with SQLite. Use Neon PostgreSQL for persistent alerts and investigations. Ollama is disabled by default; enable it only when the backend can reach a hosted Ollama-compatible HTTPS endpoint. A local Ollama server is not reachable from Vercel. Wazuh sends alerts to `https://<your-vercel-domain>/api/integrations/wazuh/webhook`.
 
-The backend performs an additive, idempotent migration for new investigation metadata columns. Existing alert and investigation rows are retained.
+The backend applies additive schema migrations `0001_incident_ai_metadata` and `0002_slm_alert_triage`; existing alerts and investigations are retained, and historical classifications are not rewritten. The ONNX weights are 87.2 MB and the tokenizer is 8.7 MB. A protected Vercel Preview build packaged the FastAPI function at 127.64 MB. Preview verification loaded the pinned ONNX artifact, triaged a synthetic brute-force alert, completed its Groq GPT-OSS 20B investigation, and stored a high-confidence benign alert without routing it automatically; that benign alert remained manually investigable through Groq. Preview invocation telemetry measured a 9.5-second cold start and up to 872 MB peak memory on a 2 GB function. These are Preview results, not production deployment results. Vercel documents a 500 MB uncompressed Python function bundle and 2 GB Hobby memory limit.
 
 ## Autonomous Wazuh + local model demo
 
 1. Copy `backend/.env.example` to `backend/.env` and set `WAZUH_WEBHOOK_TOKEN` to a private demo value.
 2. Install Ollama from <https://ollama.com/download>, then run `ollama pull qwen2.5:3b`.
 3. Set `AI_PROVIDER=ollama` and `OLLAMA_ENABLED=true` in `backend/.env`, then restart the backend. The dashboard reports Ollama and its latest inference outcome.
-4. Follow `wazuh/README.md` to send a Wazuh alert. The webhook automatically creates the alert, runs all agents, and stores the investigation.
+4. Follow `wazuh/README.md` to send a Wazuh alert. The webhook creates and triages each alert. Routed events are investigated synchronously; clearly benign events remain persisted and manually investigable without an automatic Groq call.
 
 No account is required for local Ollama or a local Wazuh installation. Only create a Wazuh Cloud account if you choose hosted Wazuh; do not put passwords, API keys, or tokens in source files.
+
+LangGraph orchestration, RAG, external threat intelligence, and event correlation remain future phases and are not implemented by Phase 2.

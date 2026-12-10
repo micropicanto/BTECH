@@ -1,8 +1,11 @@
 import json
+import hashlib
+import logging
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 
 from sqlalchemy.orm import Session
 
@@ -19,9 +22,7 @@ from app.schemas.alert import (
     InvestigationRead
 )
 
-from app.services.triage import (
-    SLMTriageService
-)
+from app.services.triage import triage_service
 
 from app.services.agents import (
     Orchestrator
@@ -33,30 +34,88 @@ from app.core.config import settings
 
 router = APIRouter()
 
-
-triage = SLMTriageService()
+logger = logging.getLogger(__name__)
 
 orchestrator = Orchestrator()
 
 
-def _create_alert(db: Session, source: str, raw_message: str) -> Alert:
-    result = triage.classify(raw_message)
+def _create_alert(
+    db: Session,
+    source: str,
+    raw_message: str,
+    source_event_id: str | None = None,
+    automatic_investigation: bool = False,
+) -> Alert:
+    if source_event_id:
+        existing = db.scalar(
+            select(Alert).where(
+                Alert.source == source,
+                Alert.source_event_id == source_event_id,
+            )
+        )
+        if existing:
+            return existing
+
+    result = triage_service.classify(raw_message)
     alert = Alert(
         source=source,
         raw_message=raw_message,
         alert_type=result.alert_type,
         priority=result.priority,
-        confidence=result.confidence,
+        confidence=result.score,
         status="triaged",
         reason=result.reason,
+        triage_classifier=result.classifier,
+        triage_model_id=result.model_id,
+        triage_model_revision=result.model_revision,
+        triage_inference_mode=result.inference_mode,
+        triage_inference_status=result.inference_status,
+        triage_score=result.score,
+        triage_candidates=[
+            {"category": item.category, "score": item.score}
+            for item in result.candidates
+        ],
+        triage_uncertain=result.uncertain,
+        investigation_routed=result.investigation_routed,
+        routing_reason=result.routing_reason,
+        triage_latency_ms=result.latency_ms,
+        rule_baseline_category=result.rule_baseline_category,
+        rule_baseline_priority=result.rule_baseline_priority,
+        rule_baseline_score=result.rule_baseline_score,
+        rule_baseline_reason=result.rule_baseline_reason,
+        source_event_id=source_event_id,
+        auto_investigation_status=(
+            "pending"
+            if automatic_investigation and result.investigation_routed
+            else "filtered"
+            if automatic_investigation
+            else "not_applicable"
+        ),
     )
     db.add(alert)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if source_event_id:
+            existing = db.scalar(
+                select(Alert).where(
+                    Alert.source == source,
+                    Alert.source_event_id == source_event_id,
+                )
+            )
+            if existing:
+                return existing
+        raise
     db.refresh(alert)
     return alert
 
 
-def _investigate_alert(db: Session, alert: Alert) -> InvestigationRead:
+def _investigate_alert(
+    db: Session,
+    alert: Alert,
+    automatic: bool = False,
+) -> InvestigationRead:
     result = orchestrator.investigate(
         alert.raw_message,
         alert.alert_type,
@@ -64,6 +123,13 @@ def _investigate_alert(db: Session, alert: Alert) -> InvestigationRead:
         source=alert.source,
         confidence=alert.confidence,
         triage_reason=alert.reason,
+        triage_classifier=alert.triage_classifier or "regex",
+        triage_score=alert.triage_score,
+        triage_inference_mode=(
+            alert.triage_inference_mode or "regex_baseline"
+        ),
+        triage_model_id=alert.triage_model_id or "regex-rule-baseline",
+        triage_model_revision=alert.triage_model_revision or "rules-v1",
     )
     incident = Incident(
         alert_id=alert.id,
@@ -83,6 +149,8 @@ def _investigate_alert(db: Session, alert: Alert) -> InvestigationRead:
         ),
     )
     alert.status = "investigated"
+    if automatic:
+        alert.auto_investigation_status = "completed"
     db.add(incident)
     db.commit()
     db.refresh(alert)
@@ -101,6 +169,53 @@ def _investigate_alert(db: Session, alert: Alert) -> InvestigationRead:
     )
 
 
+def _latest_investigation(
+    db: Session,
+    alert: Alert,
+) -> InvestigationRead | None:
+    incident = db.scalar(
+        select(Incident)
+        .where(Incident.alert_id == alert.id)
+        .order_by(Incident.id.desc())
+    )
+    if not incident:
+        return None
+    try:
+        evidence = json.loads(incident.evidence)
+        ai_analysis = (
+            json.loads(incident.ai_analysis)
+            if incident.ai_analysis
+            else None
+        )
+    except (TypeError, json.JSONDecodeError):
+        logger.error(
+            "Stored investigation data is malformed (incident_id=%s)",
+            incident.id,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Stored investigation data is malformed",
+        )
+    if not isinstance(evidence, list):
+        raise HTTPException(
+            status_code=500,
+            detail="Stored investigation evidence is malformed",
+        )
+    return InvestigationRead(
+        alert=alert,
+        verdict=incident.verdict,
+        risk_level=incident.risk_level,
+        summary=incident.summary,
+        recommendation=incident.recommendation,
+        evidence=evidence,
+        ai_provider=incident.ai_provider or "none",
+        ai_model=incident.ai_model,
+        investigation_mode=incident.investigation_mode or "rule_based",
+        inference_status=incident.inference_status or "disabled",
+        ai_analysis=ai_analysis,
+    )
+
+
 @router.get("/health")
 def health():
 
@@ -108,6 +223,11 @@ def health():
         "status": "ok",
         "service": "autonomous-soc-backend"
     }
+
+
+@router.get("/slm/status")
+def slm_status():
+    return triage_service.status()
 
 
 @router.get("/ai/status")
@@ -177,7 +297,8 @@ def wazuh_webhook(
     agent = payload.get("agent") or {}
     data = payload.get("data") or {}
     source = f"wazuh:{agent.get('name') or agent.get('id') or 'manager'}"
-    raw_message = payload.get("full_log") or payload.get("decoder", {}).get("name")
+    decoder = payload.get("decoder") or {}
+    raw_message = payload.get("full_log") or decoder.get("name")
     if not raw_message:
         raw_message = json.dumps(
             {
@@ -188,14 +309,75 @@ def wazuh_webhook(
             separators=(",", ":"),
         )
 
-    alert = _create_alert(db, source, str(raw_message))
-    result = _investigate_alert(db, alert)
+    event_id = payload.get("id") or payload.get("event_id")
+    source_event_id = None
+    if event_id is not None:
+        event_id = str(event_id).strip()
+        source_event_id = (
+            event_id
+            if len(event_id) <= 128
+            else hashlib.sha256(event_id.encode("utf-8")).hexdigest()
+        )
+    alert = _create_alert(
+        db,
+        source,
+        str(raw_message),
+        source_event_id=source_event_id,
+        automatic_investigation=True,
+    )
+    investigation = None
+    if alert.investigation_routed is not False:
+        claimed = db.execute(
+            update(Alert)
+            .where(
+                Alert.id == alert.id,
+                Alert.auto_investigation_status == "pending",
+            )
+            .values(auto_investigation_status="in_progress")
+        )
+        db.commit()
+        db.refresh(alert)
+        if claimed.rowcount == 1:
+            try:
+                investigation = _investigate_alert(db, alert, automatic=True)
+            except Exception as error:
+                db.rollback()
+                failed_alert = db.get(Alert, alert.id)
+                if failed_alert:
+                    failed_alert.auto_investigation_status = "failed"
+                    db.commit()
+                    db.refresh(failed_alert)
+                    alert = failed_alert
+                logger.error(
+                    "Wazuh alert stored but automatic investigation failed "
+                    "(alert_id=%s, error_type=%s)",
+                    alert.id,
+                    type(error).__name__,
+                )
+        else:
+            investigation = _latest_investigation(db, alert)
+    else:
+        alert.auto_investigation_status = "filtered"
+        db.commit()
+
     return {
         "accepted": True,
         "alert_id": alert.id,
         "priority": alert.priority,
-        "verdict": result.verdict,
-        "investigation": result.model_dump(),
+        "investigation_routed": bool(alert.investigation_routed),
+        "investigation_status": alert.auto_investigation_status,
+        "message": (
+            "Alert stored; manual investigation remains available."
+            if not alert.investigation_routed
+            else "Alert stored; automatic investigation did not complete. "
+            "Manual investigation remains available."
+            if alert.auto_investigation_status == "failed"
+            else None
+        ),
+        "verdict": investigation.verdict if investigation else None,
+        "investigation": (
+            investigation.model_dump() if investigation else None
+        ),
     }
 
 

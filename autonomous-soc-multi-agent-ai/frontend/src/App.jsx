@@ -3,6 +3,7 @@ import {
   createAlert,
   getAiStatus,
   getAlerts,
+  getSlmStatus,
   getStats,
   investigateAlert,
 } from "./services/api";
@@ -51,11 +52,45 @@ const aiStatusText = (status) => {
   return `${active} · ${activeState} · Last run (${lastRunProvider}): ${inferenceName(status.last_inference_status)}`;
 };
 
+const slmStatusText = (status) => {
+  if (!status) return "Checking alert triage model";
+  if (!status.enabled) return "Alert SLM disabled · regex fallback";
+  if (!status.artifact_present) return "Alert SLM artifact missing · regex fallback";
+  if (status.last_inference_status === "error" || status.last_inference_status === "timeout") {
+    return `Alert SLM ${status.last_inference_status} · regex fallback`;
+  }
+  const loadState = status.loaded
+    ? "loaded; checksum verified"
+    : "verified on first use";
+  return `CPU ONNX SLM · ${status.model_id} · ${loadState}`;
+};
+
+const triageScoreLabel = (alert) => {
+  if (alert.triage_classifier === "slm") {
+    return "SLM semantic score · not calibrated";
+  }
+  if (alert.triage_classifier === "regex") {
+    return "Regex heuristic score · not probability";
+  }
+  return "Historical classification · model not recorded";
+};
+
+const triageRoutingLabel = (alert) => {
+  if (alert.investigation_routed === false) {
+    return "Filtered from automatic investigation · manual investigation available";
+  }
+  if (alert.investigation_routed === true) {
+    return "Eligible for deeper investigation";
+  }
+  return "Routing not recorded for this historical alert";
+};
+
 function App() {
   const sourceInputRef = useRef(null);
   const [stats, setStats] = useState(emptyStats);
   const [alerts, setAlerts] = useState([]);
   const [aiStatus, setAiStatus] = useState(null);
+  const [slmStatus, setSlmStatus] = useState(null);
   const [source, setSource] = useState("manual");
   const [message, setMessage] = useState("");
   const [selectedInvestigation, setSelectedInvestigation] = useState(null);
@@ -79,14 +114,16 @@ function App() {
   const refresh = useCallback(async () => {
     setError("");
     try {
-      const [nextStats, nextAlerts, nextAiStatus] = await Promise.all([
+      const [nextStats, nextAlerts, nextAiStatus, nextSlmStatus] = await Promise.all([
         getStats(),
         getAlerts(),
         getAiStatus(),
+        getSlmStatus(),
       ]);
       setStats(nextStats);
       setAlerts(nextAlerts);
       setAiStatus(nextAiStatus);
+      setSlmStatus(nextSlmStatus);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -152,14 +189,17 @@ function App() {
           <p className="eyebrow">Security Operations Center</p>
           <h1>Autonomous SOC</h1>
         </div>
-        <div
-          className="system-state"
-          title={aiStatus?.last_inference_at ? `Last inference: ${aiStatus.last_inference_at}` : ""}
-        >
-          <span className={`status-dot ${aiStatusClass}`} />
-          {aiStatus
-            ? aiStatusText(aiStatus)
-            : "Checking AI configuration"}
+        <div className="system-state-group">
+          <div
+            className="system-state"
+            title={aiStatus?.last_inference_at ? `Last inference: ${aiStatus.last_inference_at}` : ""}
+          >
+            <span className={`status-dot ${aiStatusClass}`} />
+            {aiStatus
+              ? `Investigation LLM · ${aiStatusText(aiStatus)}`
+              : "Checking investigation AI configuration"}
+          </div>
+          <div className="slm-state">{slmStatusText(slmStatus)}</div>
         </div>
       </header>
 
@@ -271,7 +311,7 @@ function App() {
                   <tr>
                     <th>Alert</th>
                     <th>Classification</th>
-                    <th>Confidence</th>
+                    <th>Classifier score</th>
                     <th>Status</th>
                     <th />
                   </tr>
@@ -287,10 +327,22 @@ function App() {
                       <td>
                         <div>{alert.alert_type}</div>
                         <span className={priorityClass(alert.priority)}>{alert.priority}</span>
+                        {alert.triage_model_id && (
+                          <div className="triage-model">
+                            {alert.triage_classifier === "slm" ? "SLM" : "Regex fallback"} ·{" "}
+                            {alert.triage_model_revision ?? alert.triage_model_id}
+                          </div>
+                        )}
                       </td>
-                      <td>{Math.round(alert.confidence * 100)}%</td>
+                      <td>
+                        {alert.triage_score == null ? "—" : alert.triage_score.toFixed(3)}
+                        <div className="triage-score-label">{triageScoreLabel(alert)}</div>
+                      </td>
                       <td>
                         <span className={`status-pill status-${alert.status}`}>{alert.status}</span>
+                        <div className="triage-score-label">
+                          {triageRoutingLabel(alert)}
+                        </div>
                       </td>
                       <td className="action-cell">
                         <button
@@ -345,6 +397,21 @@ function downloadInvestigation(result) {
     `AI model: ${result.ai_model ?? "none"}`,
     `Investigation mode: ${result.investigation_mode ?? "not recorded"}`,
     `Inference status: ${inferenceName(result.inference_status)}`,
+    "",
+    "Initial alert triage:",
+    `Classifier: ${result.alert?.triage_classifier ?? "not recorded"}`,
+    `Model: ${result.alert?.triage_model_id ?? "not recorded"}`,
+    `Model revision: ${result.alert?.triage_model_revision ?? "not recorded"}`,
+    `Inference mode: ${result.alert?.triage_inference_mode ?? "not recorded"}`,
+    `Inference status: ${result.alert?.triage_inference_status ?? "not recorded"}`,
+    `Classification score: ${result.alert?.triage_score == null ? "not recorded" : `${result.alert.triage_score.toFixed(3)} (not a calibrated probability)`}`,
+    `Inference latency: ${result.alert?.triage_latency_ms == null ? "not recorded" : `${result.alert.triage_latency_ms.toFixed(1)} ms`}`,
+    `Investigation routing: ${triageRoutingLabel(result.alert ?? {})}`,
+    `Routing reason: ${result.alert?.routing_reason ?? "not recorded"}`,
+    "Alternative candidates:",
+    ...(result.alert?.triage_candidates ?? []).map(
+      (candidate) => `- ${candidate.category}: ${candidate.score.toFixed(3)} (not calibrated)`,
+    ),
     `Summary: ${result.summary}`,
     `Recommendation: ${result.recommendation}`,
     "",
@@ -443,6 +510,33 @@ function InvestigationResult({ result, compact = false }) {
         {result.investigation_mode ?? "mode not recorded"} ·{" "}
         {inferenceName(result.inference_status)}
       </div>
+      {!compact && result.alert && <div className="result-section">
+        <span className="result-label">Initial alert triage (advisory)</span>
+        <p>
+          {result.alert.triage_classifier ?? "Historical classifier not recorded"} ·{" "}
+          {result.alert.triage_model_id ?? "model not recorded"} ·{" "}
+          {result.alert.triage_inference_mode ?? "mode not recorded"} ·{" "}
+          {result.alert.triage_inference_status ?? "status not recorded"}
+        </p>
+        <p>
+          Score: {result.alert.triage_score == null
+            ? "not recorded"
+            : `${result.alert.triage_score.toFixed(3)} (${triageScoreLabel(result.alert).toLowerCase()})`}
+          {result.alert.triage_latency_ms == null
+            ? ""
+            : ` · ${result.alert.triage_latency_ms.toFixed(1)} ms`}
+        </p>
+        <p>{triageRoutingLabel(result.alert)}. {result.alert.routing_reason}</p>
+        {result.alert.triage_candidates?.length > 0 && (
+          <ul>
+            {result.alert.triage_candidates.map((candidate) => (
+              <li key={candidate.category}>
+                {candidate.category}: {candidate.score.toFixed(3)} (not calibrated)
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>}
       {!compact && <div className="result-section">
         <span className="result-label">Recommendation</span>
         <p>{result.recommendation}</p>

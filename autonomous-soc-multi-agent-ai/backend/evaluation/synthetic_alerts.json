@@ -1,0 +1,242 @@
+[
+  {
+    "split": "validation",
+    "label": "Benign Activity",
+    "text": "The overnight systems team replaced the approved certificate and restarted the billing service under change request CHG-481."
+  },
+  {
+    "split": "validation",
+    "label": "Benign Activity",
+    "text": "Routine monthly patch deployment completed during the scheduled maintenance window; endpoint and authentication events remained within the approved baseline."
+  },
+  {
+    "split": "validation",
+    "label": "Brute Force",
+    "text": "Several denied SSH authentications for the service administrator arrived from one address in under a minute."
+  },
+  {
+    "split": "validation",
+    "label": "Brute Force",
+    "text": "One internet host made repeated password guesses against a remote shell account, but none opened a session."
+  },
+  {
+    "split": "validation",
+    "label": "Malware",
+    "text": "Endpoint monitoring isolated a program whose file behavior matched a known malicious payload signature."
+  },
+  {
+    "split": "validation",
+    "label": "Malware",
+    "text": "The host protection agent prevented a hostile executable from rewriting user files and contained the workstation."
+  },
+  {
+    "split": "validation",
+    "label": "Network Scanning",
+    "text": "A remote peer touched many services across a subnet in a short interval, apparently seeking responsive hosts."
+  },
+  {
+    "split": "validation",
+    "label": "Network Scanning",
+    "text": "Connection telemetry recorded a single client initiating probes against numerous listening sockets across separate machines."
+  },
+  {
+    "split": "validation",
+    "label": "Potential Data Exfiltration",
+    "text": "An employee device sent several gigabytes to an unfamiliar storage endpoint shortly after accessing payroll records."
+  },
+  {
+    "split": "validation",
+    "label": "Potential Data Exfiltration",
+    "text": "Outbound flows from a research workstation carried an unusual volume to a destination absent from the organization's baseline."
+  },
+  {
+    "split": "validation",
+    "label": "Privilege Escalation",
+    "text": "An ordinary account acquired administrator-level permissions outside the planned change window."
+  },
+  {
+    "split": "validation",
+    "label": "Privilege Escalation",
+    "text": "Directory audit records show a user was granted access to controls normally restricted to operators."
+  },
+  {
+    "split": "validation",
+    "label": "Suspicious Persistence",
+    "text": "A new program is configured to launch every time the workstation restarts, although no change was approved."
+  },
+  {
+    "split": "validation",
+    "label": "Suspicious Persistence",
+    "text": "An unfamiliar maintenance process was registered to run at reboot from a user-writable path."
+  },
+  {
+    "split": "validation",
+    "label": "Phishing",
+    "text": "An email impersonating payroll asks the recipient to verify a password through an external sign-in form."
+  },
+  {
+    "split": "validation",
+    "label": "Phishing",
+    "text": "A message attachment asks staff to sign in on an unfamiliar page; its display name imitates finance leadership."
+  },
+  {
+    "split": "validation",
+    "label": "SQL Injection",
+    "text": "Database error logs reveal crafted login input attempting to alter the structure of the application query."
+  },
+  {
+    "split": "validation",
+    "label": "SQL Injection",
+    "text": "One request supplied boolean expressions in a username field to bypass normal authentication checks."
+  },
+  {
+    "split": "validation",
+    "label": "Cross-Site Scripting",
+    "text": "A form field contained markup that may execute inside other users' browsers when they view a shared page."
+  },
+  {
+    "split": "validation",
+    "label": "Cross-Site Scripting",
+    "text": "Web telemetry found executable-looking markup echoed back into a visitor's rendered page."
+  },
+  {
+    "split": "validation",
+    "label": "Suspicious Activity",
+    "text": "A workstation generated an unusual burst of outbound connection attempts after an unapproved software installation."
+  },
+  {
+    "split": "validation",
+    "label": "Suspicious Activity",
+    "text": "An employee reported a device behavior change that does not match the normal operating profile, but provided no related events."
+  },
+  {
+    "split": "validation",
+    "label": "Unknown / Ambiguous Activity",
+    "text": "The monitoring record contains a single timestamp but no actor, action, host, or outcome."
+  },
+  {
+    "split": "validation",
+    "label": "Unknown / Ambiguous Activity",
+    "text": "An alert references an event identifier without supplying the associated event details."
+  },
+  {
+    "split": "final_test",
+    "label": "Benign Activity",
+    "text": "The database administrator completed the pre-approved index rebuild during the change window; service health checks passed."
+  },
+  {
+    "split": "final_test",
+    "label": "Benign Activity",
+    "text": "A staff member authenticated from a known workstation at the usual hour and performed the expected daily tasks."
+  },
+  {
+    "split": "final_test",
+    "label": "Brute Force",
+    "text": "An external host made numerous unsuccessful attempts to guess access credentials for a remote shell account."
+  },
+  {
+    "split": "final_test",
+    "label": "Brute Force",
+    "text": "The identity service rejected a rapid sequence of password guesses against one employee account from a new location."
+  },
+  {
+    "split": "final_test",
+    "label": "Malware",
+    "text": "A quarantined attachment attempted to contact a command server and alter files outside its expected directory."
+  },
+  {
+    "split": "final_test",
+    "label": "Malware",
+    "text": "A suspicious binary was blocked after endpoint telemetry showed it encrypting documents without user approval."
+  },
+  {
+    "split": "final_test",
+    "label": "Network Scanning",
+    "text": "A single source enumerated responsive hosts by sending connection checks to a broad set of internal addresses."
+  },
+  {
+    "split": "final_test",
+    "label": "Network Scanning",
+    "text": "A device contacted many unused service ports across the office network before opening any application session."
+  },
+  {
+    "split": "final_test",
+    "label": "Potential Data Exfiltration",
+    "text": "A workstation transferred a large archive of customer documents to a newly observed external destination."
+  },
+  {
+    "split": "final_test",
+    "label": "Potential Data Exfiltration",
+    "text": "Network records show an unusual volume leaving the engineering subnet for a personal file-sharing account."
+  },
+  {
+    "split": "final_test",
+    "label": "Privilege Escalation",
+    "text": "Audit history shows an intern account was elevated to unrestricted administrator access without an approved request."
+  },
+  {
+    "split": "final_test",
+    "label": "Privilege Escalation",
+    "text": "A service identity gained permission to modify access controls, although its approved role is read-only."
+  },
+  {
+    "split": "final_test",
+    "label": "Suspicious Persistence",
+    "text": "A previously unknown process was set to restart automatically whenever the user signs into the device."
+  },
+  {
+    "split": "final_test",
+    "label": "Suspicious Persistence",
+    "text": "The endpoint inventory found an unapproved service configured to relaunch after every reboot."
+  },
+  {
+    "split": "final_test",
+    "label": "Phishing",
+    "text": "A purported benefits update links to an unfamiliar login page that requests employees' account credentials."
+  },
+  {
+    "split": "final_test",
+    "label": "Phishing",
+    "text": "A message designed to look like a note from the chief financial officer asks an employee to open an unexpected document."
+  },
+  {
+    "split": "final_test",
+    "label": "SQL Injection",
+    "text": "A login request included database control syntax in a field that should contain only a username."
+  },
+  {
+    "split": "final_test",
+    "label": "SQL Injection",
+    "text": "The web service received input attempting to change a database filter and return records outside the user's account."
+  },
+  {
+    "split": "final_test",
+    "label": "Cross-Site Scripting",
+    "text": "A comment's contents appear to run as browser code for other visitors who open the discussion."
+  },
+  {
+    "split": "final_test",
+    "label": "Cross-Site Scripting",
+    "text": "A user-controlled value was rendered as active script content in a page viewed by another account."
+  },
+  {
+    "split": "final_test",
+    "label": "Suspicious Activity",
+    "text": "A device's network behavior changed sharply after an application update, but the available event lacks process details."
+  },
+  {
+    "split": "final_test",
+    "label": "Suspicious Activity",
+    "text": "An employee workstation made an unexpected connection; there is not enough telemetry to identify its purpose."
+  },
+  {
+    "split": "final_test",
+    "label": "Unknown / Ambiguous Activity",
+    "text": "The notice lists an event code and time but does not state which system or user was involved."
+  },
+  {
+    "split": "final_test",
+    "label": "Unknown / Ambiguous Activity",
+    "text": "A monitoring source reported a state change without describing the prior state, new state, or affected asset."
+  }
+]

@@ -8,6 +8,7 @@ from app.db import database
 from app.core.config import settings
 from app.models.incident import Incident
 from app.schemas.ai import AIAnalysis
+from app.services.triage_types import TriageCandidate, TriageResult
 from app.services.inference import InferenceResult
 
 
@@ -35,6 +36,7 @@ def disable_external_ai(monkeypatch):
     monkeypatch.setattr(settings, "ai_model", None)
     monkeypatch.setattr(settings, "groq_api_key", "")
     monkeypatch.setattr(settings, "ollama_enabled", False)
+    monkeypatch.setattr(settings, "slm_enabled", False)
 
 
 def test_health():
@@ -48,6 +50,52 @@ def test_health():
 
 
     assert response.json()["status"] == "ok"
+
+
+def test_slm_status_is_available_without_loading_or_exposing_secrets():
+    response = client.get("/api/slm/status")
+
+    assert response.status_code == 200
+    status = response.json()
+    assert status["enabled"] is False
+    assert status["model_id"] == (
+        "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33"
+    )
+    assert status["inference_mode"] == "cpu_onnx"
+    assert status["loaded"] is False
+    assert "api_key" not in status
+
+
+def test_manual_alert_runs_and_persists_real_slm_triage(monkeypatch):
+    monkeypatch.setattr(settings, "slm_enabled", True)
+
+    response = client.post(
+        "/api/alerts",
+        json={
+            "source": "phase2-real-slm-test",
+            "raw_message": (
+                "An external host made numerous unsuccessful attempts to "
+                "guess access credentials for a remote shell account."
+            ),
+        },
+    )
+
+    assert response.status_code == 200
+    alert = response.json()
+    assert alert["triage_classifier"] == "slm"
+    assert alert["triage_model_id"] == (
+        "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33"
+    )
+    assert alert["triage_model_revision"] == (
+        "262ae02f29173eec1c250f90804dc7edc677dcff"
+    )
+    assert alert["triage_inference_mode"] == "cpu_onnx"
+    assert alert["triage_inference_status"] == "success"
+    assert alert["triage_score"] > 0
+    assert alert["triage_latency_ms"] > 0
+    assert len(alert["triage_candidates"]) == 3
+    assert alert["rule_baseline_category"] == "Suspicious Activity"
+    assert alert["investigation_routed"] is True
 
 
 def test_swagger_docs_and_openapi_are_available_under_api_prefix():
@@ -71,6 +119,11 @@ def test_create_and_investigate_alert():
     assert created.status_code == 200
     alert = created.json()
     assert alert["alert_type"] == "Brute Force"
+    assert alert["triage_classifier"] == "regex"
+    assert alert["triage_inference_mode"] == "regex_fallback"
+    assert alert["triage_inference_status"] == "disabled"
+    assert alert["investigation_routed"] is True
+    assert alert["rule_baseline_category"] == "Brute Force"
 
     investigated = client.post(f"/api/alerts/{alert['id']}/investigate")
     assert investigated.status_code == 200
@@ -175,3 +228,94 @@ def test_wazuh_webhook_fails_closed_without_token(monkeypatch):
         json={"full_log": "Test alert"},
     )
     assert response.status_code == 503
+
+
+def test_wazuh_filters_benign_but_keeps_manual_investigation(monkeypatch):
+    from app.api import routes
+
+    monkeypatch.setattr(settings, "wazuh_webhook_token", "test-token")
+    monkeypatch.setattr(
+        routes.triage_service,
+        "classify",
+        lambda text: TriageResult(
+            alert_type="Benign Activity",
+            priority="LOW",
+            score=0.88,
+            reason="Synthetic high-margin benign classification.",
+            classifier="slm",
+            model_id="test-slm",
+            model_revision="test-revision",
+            inference_mode="cpu_onnx",
+            inference_status="success",
+            latency_ms=3,
+            candidates=[
+                TriageCandidate("Benign Activity", 0.88),
+                TriageCandidate("Suspicious Activity", 0.05),
+            ],
+            investigation_routed=False,
+            routing_reason="Synthetic test filter; manual review is available.",
+        ),
+    )
+
+    response = client.post(
+        "/api/integrations/wazuh/webhook",
+        headers={"X-Wazuh-Token": "test-token"},
+        json={
+            "id": "phase2-filtered-event-test",
+            "full_log": "Approved nightly maintenance completed.",
+            "agent": {"name": "phase2-test"},
+        },
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["accepted"] is True
+    assert result["investigation_routed"] is False
+    assert result["investigation_status"] == "filtered"
+    assert result["investigation"] is None
+
+    alert = client.get("/api/alerts").json()[0]
+    assert alert["id"] == result["alert_id"]
+    assert alert["status"] == "triaged"
+    assert alert["triage_classifier"] == "slm"
+    assert alert["triage_score"] == 0.88
+    assert alert["investigation_routed"] is False
+
+    investigated = client.post(
+        f"/api/alerts/{alert['id']}/investigate"
+    )
+    assert investigated.status_code == 200
+    assert investigated.json()["alert"]["id"] == alert["id"]
+
+
+def test_wazuh_event_id_deduplicates_automatic_investigation(monkeypatch):
+    monkeypatch.setattr(settings, "wazuh_webhook_token", "test-token")
+    payload = {
+        "id": "phase2-idempotent-event-test",
+        "full_log": "Failed SSH login for admin from 192.0.2.44",
+        "agent": {"name": "phase2-idempotent"},
+    }
+
+    first = client.post(
+        "/api/integrations/wazuh/webhook",
+        headers={"X-Wazuh-Token": "test-token"},
+        json=payload,
+    )
+    second = client.post(
+        "/api/integrations/wazuh/webhook",
+        headers={"X-Wazuh-Token": "test-token"},
+        json=payload,
+    )
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json()["alert_id"] == second.json()["alert_id"]
+    assert first.json()["investigation_status"] == "completed"
+    assert second.json()["investigation_status"] == "completed"
+    with database.SessionLocal() as db:
+        assert (
+            db.query(Incident)
+            .filter(Incident.alert_id == first.json()["alert_id"])
+            .count()
+            == 1
+        )

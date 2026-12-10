@@ -4,6 +4,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.ai import AIAnalysis
 
+
+class TriageCandidateRead(BaseModel):
+    category: str
+    score: float = Field(ge=0, le=1)
+
+
 class AlertCreate(BaseModel):
 
     source: str = Field(default="manual", max_length=100)
@@ -40,6 +46,38 @@ class AlertRead(BaseModel):
     status: str
 
     reason: str
+
+    triage_classifier: str | None = None
+
+    triage_model_id: str | None = None
+
+    triage_model_revision: str | None = None
+
+    triage_inference_mode: str | None = None
+
+    triage_inference_status: str | None = None
+
+    triage_score: float | None = None
+
+    triage_candidates: list[TriageCandidateRead] | None = None
+
+    triage_uncertain: bool | None = None
+
+    investigation_routed: bool | None = None
+
+    routing_reason: str | None = None
+
+    triage_latency_ms: float | None = None
+
+    rule_baseline_category: str | None = None
+
+    rule_baseline_priority: str | None = None
+
+    rule_baseline_score: float | None = None
+
+    rule_baseline_reason: str | None = None
+
+    auto_investigation_status: str | None = None
 
     created_at: datetime
 

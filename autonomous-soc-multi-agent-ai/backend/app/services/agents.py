@@ -124,17 +124,40 @@ class InvestigationAgent:
 
     name = "Investigation Agent"
 
-    def run(self, triage_type, triage_reason, confidence):
+    def run(
+        self,
+        triage_type,
+        triage_reason,
+        score,
+        classifier,
+        inference_mode,
+        model_id,
+        model_revision,
+    ):
+        score_label = (
+            "uncalibrated SLM semantic score"
+            if classifier == "slm"
+            else "heuristic regex score"
+        )
+        provenance = [
+            f"Triage classifier: {classifier} ({inference_mode})",
+            f"Triage {score_label}: {score:.3f}",
+        ]
+        if model_id:
+            provenance.append(
+                f"Triage model: {model_id} "
+                f"(revision {model_revision or 'unspecified'})"
+            )
 
         return AgentFinding(
             agent=self.name,
             finding=(
-                f"Applied the rule-based triage result for {triage_type}."
+                f"Applied the {classifier} triage result for {triage_type}."
             ),
             evidence=[
-                f"Rule-based category: {triage_type}",
+                f"Triage category: {triage_type}",
                 f"Classification rationale: {triage_reason}",
-                f"Rule confidence: {confidence:.0%}",
+                *provenance,
             ]
         )
 
@@ -147,9 +170,10 @@ class RiskAssessmentAgent:
 
         return AgentFinding(
             agent=self.name,
-            finding=f"Risk level follows the rule-based triage priority: {priority}.",
+            finding=f"Risk assessment assigned {priority} severity.",
             evidence=[
-                f"Rule-based priority: {priority}"
+                f"Risk severity: {priority}; the classification score alone "
+                "does not confirm malicious activity."
             ]
         )
 
@@ -235,7 +259,13 @@ class Orchestrator:
         source="unknown",
         confidence=0.0,
         triage_reason="No triage rationale supplied.",
+        triage_classifier="regex",
+        triage_score=None,
+        triage_inference_mode="regex_baseline",
+        triage_model_id="regex-rule-baseline",
+        triage_model_revision="rules-v1",
     ) -> InvestigationResult:
+        score = confidence if triage_score is None else triage_score
 
         # -------------------------------------------------
         # Stage 1: Specialized investigation agents
@@ -251,7 +281,11 @@ class Orchestrator:
             self.investigation.run(
                 alert_type,
                 triage_reason,
-                confidence,
+                score,
+                triage_classifier,
+                triage_inference_mode,
+                triage_model_id,
+                triage_model_revision,
             ),
 
             model_outcome.finding,
@@ -312,7 +346,8 @@ class Orchestrator:
 
         summary = (
             f"Alert from {source or 'unknown source'} was classified as "
-            f"{alert_type} / {priority} ({confidence:.0%} rule confidence). "
+            f"{alert_type} / {priority} by {triage_classifier}. "
+            f"Classifier score: {score:.3f} (not a calibrated probability). "
             f"{triage_reason} This is automated triage, not confirmation "
             "of malicious activity."
         )

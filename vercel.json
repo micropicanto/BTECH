@@ -3,7 +3,13 @@
   "services": {
     "backend": {
       "root": "autonomous-soc-multi-agent-ai/backend",
-      "framework": "fastapi"
+      "framework": "fastapi",
+      "functions": {
+        "index.py": {
+          "includeFiles": "models/**",
+          "maxDuration": 60
+        }
+      }
     },
     "frontend": {
       "root": "autonomous-soc-multi-agent-ai/frontend",

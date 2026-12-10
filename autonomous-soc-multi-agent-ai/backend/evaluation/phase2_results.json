@@ -1,0 +1,673 @@
+{
+  "model_id": "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33",
+  "model_revision": "262ae02f29173eec1c250f90804dc7edc677dcff",
+  "split_sizes": {
+    "validation": 24,
+    "final_test": 24
+  },
+  "thresholds_tuned_on_validation_only": {
+    "score_threshold": 0.72,
+    "margin_threshold": 0.25,
+    "filtered_count": 1,
+    "malicious_filtered_count": 0
+  },
+  "final_test": {
+    "slm": {
+      "accuracy": 0.7916666666666666,
+      "macro_precision": 0.7638888888888888,
+      "macro_recall": 0.7916666666666666,
+      "macro_false_negative_rate": 0.20833333333333337,
+      "macro_f1": 0.7638888888888888,
+      "per_class": {
+        "Benign Activity": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2,
+          "false_negative_rate": 0.0
+        },
+        "Brute Force": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2,
+          "false_negative_rate": 0.0
+        },
+        "Malware": {
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "support": 2,
+          "false_negative_rate": 0.5
+        },
+        "Network Scanning": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2,
+          "false_negative_rate": 0.0
+        },
+        "Potential Data Exfiltration": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2,
+          "false_negative_rate": 0.0
+        },
+        "Privilege Escalation": {
+          "precision": 0.6666666666666666,
+          "recall": 1.0,
+          "f1": 0.8,
+          "support": 2,
+          "false_negative_rate": 0.0
+        },
+        "Suspicious Persistence": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2,
+          "false_negative_rate": 0.0
+        },
+        "Phishing": {
+          "precision": 0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2,
+          "false_negative_rate": 1.0
+        },
+        "SQL Injection": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2,
+          "false_negative_rate": 0.0
+        },
+        "Cross-Site Scripting": {
+          "precision": 0.6666666666666666,
+          "recall": 1.0,
+          "f1": 0.8,
+          "support": 2,
+          "false_negative_rate": 0.0
+        },
+        "Suspicious Activity": {
+          "precision": 0.3333333333333333,
+          "recall": 0.5,
+          "f1": 0.4,
+          "support": 2,
+          "false_negative_rate": 0.5
+        },
+        "Unknown / Ambiguous Activity": {
+          "precision": 0.5,
+          "recall": 0.5,
+          "f1": 0.5,
+          "support": 2,
+          "false_negative_rate": 0.5
+        }
+      },
+      "confusion_matrix": {
+        "Benign Activity": {
+          "Benign Activity": 2,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 0,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Brute Force": {
+          "Benign Activity": 0,
+          "Brute Force": 2,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 0,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Malware": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 1,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 1,
+          "Suspicious Activity": 0,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Network Scanning": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 2,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 0,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Potential Data Exfiltration": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 2,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 0,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Privilege Escalation": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 2,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 0,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Suspicious Persistence": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 2,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 0,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Phishing": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 1,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 1,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "SQL Injection": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 2,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 0,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Cross-Site Scripting": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 2,
+          "Suspicious Activity": 0,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Suspicious Activity": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 1,
+          "Unknown / Ambiguous Activity": 1
+        },
+        "Unknown / Ambiguous Activity": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 1,
+          "Unknown / Ambiguous Activity": 1
+        }
+      }
+    },
+    "regex_baseline": {
+      "accuracy": 0.08333333333333333,
+      "macro_precision": 0.006944444444444444,
+      "macro_recall": 0.08333333333333333,
+      "macro_false_negative_rate": 0.9166666666666666,
+      "macro_f1": 0.012820512820512822,
+      "per_class": {
+        "Benign Activity": {
+          "precision": 0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2,
+          "false_negative_rate": 1.0
+        },
+        "Brute Force": {
+          "precision": 0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2,
+          "false_negative_rate": 1.0
+        },
+        "Malware": {
+          "precision": 0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2,
+          "false_negative_rate": 1.0
+        },
+        "Network Scanning": {
+          "precision": 0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2,
+          "false_negative_rate": 1.0
+        },
+        "Potential Data Exfiltration": {
+          "precision": 0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2,
+          "false_negative_rate": 1.0
+        },
+        "Privilege Escalation": {
+          "precision": 0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2,
+          "false_negative_rate": 1.0
+        },
+        "Suspicious Persistence": {
+          "precision": 0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2,
+          "false_negative_rate": 1.0
+        },
+        "Phishing": {
+          "precision": 0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2,
+          "false_negative_rate": 1.0
+        },
+        "SQL Injection": {
+          "precision": 0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2,
+          "false_negative_rate": 1.0
+        },
+        "Cross-Site Scripting": {
+          "precision": 0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2,
+          "false_negative_rate": 1.0
+        },
+        "Suspicious Activity": {
+          "precision": 0.08333333333333333,
+          "recall": 1.0,
+          "f1": 0.15384615384615385,
+          "support": 2,
+          "false_negative_rate": 0.0
+        },
+        "Unknown / Ambiguous Activity": {
+          "precision": 0,
+          "recall": 0.0,
+          "f1": 0,
+          "support": 2,
+          "false_negative_rate": 1.0
+        }
+      },
+      "confusion_matrix": {
+        "Benign Activity": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 2,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Brute Force": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 2,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Malware": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 2,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Network Scanning": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 2,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Potential Data Exfiltration": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 2,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Privilege Escalation": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 2,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Suspicious Persistence": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 2,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Phishing": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 2,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "SQL Injection": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 2,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Cross-Site Scripting": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 2,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Suspicious Activity": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 2,
+          "Unknown / Ambiguous Activity": 0
+        },
+        "Unknown / Ambiguous Activity": {
+          "Benign Activity": 0,
+          "Brute Force": 0,
+          "Malware": 0,
+          "Network Scanning": 0,
+          "Potential Data Exfiltration": 0,
+          "Privilege Escalation": 0,
+          "Suspicious Persistence": 0,
+          "Phishing": 0,
+          "SQL Injection": 0,
+          "Cross-Site Scripting": 0,
+          "Suspicious Activity": 2,
+          "Unknown / Ambiguous Activity": 0
+        }
+      }
+    },
+    "slm_filtered_alert_percentage": 0.0,
+    "regex_baseline_routed_alert_percentage": 100.0,
+    "malicious_alert_filter_false_negative_rate": 0.0,
+    "malicious_alert_as_benign_false_negative_rate": 0.0,
+    "malicious_alerts_filtered": 0,
+    "cold_end_to_end_latency_ms": 2998.3468999998877,
+    "warm_test_latency_ms": {
+      "median": 561.3015499998255,
+      "p95": 593.4619999998176
+    }
+  },
+  "actual_inference_examples": {
+    "benign": {
+      "text": "The database administrator completed the pre-approved index rebuild during the change window; service health checks passed.",
+      "expected_category": "Benign Activity",
+      "predicted_category": "Benign Activity",
+      "score": 0.27943195747366234,
+      "score_is_calibrated_probability": false,
+      "alternatives": [
+        {
+          "category": "Benign Activity",
+          "score": 0.27943195747366234
+        },
+        {
+          "category": "Suspicious Activity",
+          "score": 0.14545665676363878
+        },
+        {
+          "category": "Network Scanning",
+          "score": 0.10782893203583097
+        }
+      ],
+      "investigation_routed": true,
+      "latency_ms": 573.6085999997158
+    },
+    "brute_force": {
+      "text": "An external host made numerous unsuccessful attempts to guess access credentials for a remote shell account.",
+      "expected_category": "Brute Force",
+      "predicted_category": "Brute Force",
+      "score": 0.7188396916913314,
+      "score_is_calibrated_probability": false,
+      "alternatives": [
+        {
+          "category": "Brute Force",
+          "score": 0.7188396916913314
+        },
+        {
+          "category": "Privilege Escalation",
+          "score": 0.07727208150838813
+        },
+        {
+          "category": "Network Scanning",
+          "score": 0.05093497479953034
+        }
+      ],
+      "investigation_routed": true,
+      "latency_ms": 537.3128999999608
+    },
+    "malware": {
+      "text": "A quarantined attachment attempted to contact a command server and alter files outside its expected directory.",
+      "expected_category": "Malware",
+      "predicted_category": "Cross-Site Scripting",
+      "score": 0.23869141449491443,
+      "score_is_calibrated_probability": false,
+      "alternatives": [
+        {
+          "category": "Cross-Site Scripting",
+          "score": 0.23869141449491443
+        },
+        {
+          "category": "Potential Data Exfiltration",
+          "score": 0.1815319697339679
+        },
+        {
+          "category": "Privilege Escalation",
+          "score": 0.16621917667733696
+        }
+      ],
+      "investigation_routed": true,
+      "latency_ms": 553.2481000000189
+    },
+    "phishing": {
+      "text": "A purported benefits update links to an unfamiliar login page that requests employees' account credentials.",
+      "expected_category": "Phishing",
+      "predicted_category": "Privilege Escalation",
+      "score": 0.3201955564171147,
+      "score_is_calibrated_probability": false,
+      "alternatives": [
+        {
+          "category": "Privilege Escalation",
+          "score": 0.3201955564171147
+        },
+        {
+          "category": "Phishing",
+          "score": 0.311134454653692
+        },
+        {
+          "category": "Suspicious Activity",
+          "score": 0.1020467593197596
+        }
+      ],
+      "investigation_routed": true,
+      "latency_ms": 544.0796000002592
+    },
+    "ambiguous": {
+      "text": "The notice lists an event code and time but does not state which system or user was involved.",
+      "expected_category": "Unknown / Ambiguous Activity",
+      "predicted_category": "Unknown / Ambiguous Activity",
+      "score": 0.5303451791623339,
+      "score_is_calibrated_probability": false,
+      "alternatives": [
+        {
+          "category": "Unknown / Ambiguous Activity",
+          "score": 0.5303451791623339
+        },
+        {
+          "category": "Suspicious Activity",
+          "score": 0.19017807541122075
+        },
+        {
+          "category": "Suspicious Persistence",
+          "score": 0.05170401448466803
+        }
+      ],
+      "investigation_routed": true,
+      "latency_ms": 593.4619999998176
+    }
+  },
+  "initialization_latency_ms": 2325.736499999948,
+  "peak_process_working_set_mb": 354.453125,
+  "artifact_size_bytes": 87246195,
+  "artifact_checksum_verified": true
+}

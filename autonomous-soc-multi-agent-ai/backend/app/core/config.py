@@ -14,6 +14,15 @@ class Settings(BaseSettings):
     ai_timeout_seconds: int = Field(default=12, ge=1, le=30)
     groq_api_key: str = Field(default="", repr=False)
 
+    slm_enabled: bool = True
+    slm_timeout_seconds: int = Field(default=20, ge=1, le=60)
+    slm_max_sequence_length: int = Field(default=256, ge=64, le=512)
+    slm_benign_score_threshold: float = Field(default=0.72, ge=0, le=1)
+    slm_benign_margin_threshold: float = Field(default=0.25, ge=0, le=1)
+    slm_uncertainty_score_threshold: float = Field(default=0.20, ge=0, le=1)
+    slm_uncertainty_margin_threshold: float = Field(default=0.05, ge=0, le=1)
+    slm_model_dir: str = ""
+
     ollama_enabled: bool = False
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:3b"
