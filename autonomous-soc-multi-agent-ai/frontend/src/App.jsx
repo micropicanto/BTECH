@@ -38,31 +38,74 @@ const inferenceName = (status) =>
     provider_error: "provider unavailable; rule-based fallback",
   })[status] ?? `last inference: ${status ?? "unknown"}`;
 
+const shortModelName = (model) =>
+  ({
+    "openai/gpt-oss-20b": "GPT-OSS 20B",
+    "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33": "DeBERTa xsmall",
+  })[model] ?? model ?? "no model";
+
 const aiStatusText = (status) => {
-  const active = `${providerName(status.provider)} · ${status.model ?? "no model"}`;
-  const activeState = status.configured
-    ? "configured"
-    : inferenceName(status.status);
-  if (status.last_inference_status === "not_run") {
-    return `${active} · ${activeState}${status.configured ? "; no inference yet" : ""}`;
-  }
-  const lastRunProvider = status.last_inference_provider
-    ? `${providerName(status.last_inference_provider)} · ${status.last_inference_model ?? "no model"}`
-    : active;
-  return `${active} · ${activeState} · Last run (${lastRunProvider}): ${inferenceName(status.last_inference_status)}`;
+  if (!status) return "Investigation · checking…";
+  const provider = providerName(status.provider);
+  const model = shortModelName(status.model);
+  if (!status.configured) return `Investigation · ${provider} · ${model} · unavailable`;
+  const state =
+    status.last_inference_status === "success"
+      ? "ready"
+      : status.last_inference_status === "not_run"
+        ? "configured"
+        : "fallback active";
+  return `Investigation · ${provider} · ${model} · ${state}`;
+};
+
+const aiStatusTitle = (status) => {
+  if (!status) return "Checking investigation AI configuration";
+  return [
+    `Provider: ${providerName(status.provider)}`,
+    `Model: ${status.model ?? "no model"}`,
+    `Configuration: ${status.configured ? "configured" : status.status}`,
+    `Last inference: ${inferenceName(status.last_inference_status)}`,
+    status.last_inference_at ? `Last run: ${status.last_inference_at}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
 };
 
 const slmStatusText = (status) => {
-  if (!status) return "Checking alert triage model";
-  if (!status.enabled) return "Alert SLM disabled · regex fallback";
-  if (!status.artifact_present) return "Alert SLM artifact missing · regex fallback";
-  if (status.last_inference_status === "error" || status.last_inference_status === "timeout") {
-    return `Alert SLM ${status.last_inference_status} · regex fallback`;
+  if (!status) return "Triage · checking…";
+  if (
+    !status.enabled ||
+    !status.artifact_present ||
+    ["error", "timeout"].includes(status.last_inference_status)
+  ) {
+    return "Triage · regex fallback";
   }
-  const loadState = status.loaded
-    ? "loaded; checksum verified"
-    : "verified on first use";
-  return `CPU ONNX SLM · ${status.model_id} · ${loadState}`;
+  const state = status.artifact_checksum_verified ? "verified" : "available";
+  return `Triage · ${shortModelName(status.model_id)} · ${state}`;
+};
+
+const slmStatusTitle = (status) => {
+  if (!status) return "Checking alert triage model";
+  return [
+    `Model: ${status.model_id}`,
+    `Revision: ${status.model_revision}`,
+    `Mode: ${status.inference_mode}`,
+    `Artifact: ${status.artifact_present ? "present" : "missing"}`,
+    `Checksum: ${status.artifact_checksum_verified ? "verified" : "not yet verified"}`,
+    `Last inference: ${status.last_inference_status}`,
+  ].join("\n");
+};
+
+const slmStatusClass = (status) => {
+  if (!status) return "";
+  if (
+    !status.enabled ||
+    !status.artifact_present ||
+    ["error", "timeout"].includes(status.last_inference_status)
+  ) {
+    return "error";
+  }
+  return "online";
 };
 
 const triageScoreLabel = (alert) => {
@@ -189,17 +232,18 @@ function App() {
           <p className="eyebrow">Security Operations Center</p>
           <h1>Autonomous SOC</h1>
         </div>
-        <div className="system-state-group">
+        <div className="system-state-group" aria-label="Model status" aria-live="polite">
           <div
-            className="system-state"
-            title={aiStatus?.last_inference_at ? `Last inference: ${aiStatus.last_inference_at}` : ""}
+            className={`system-state ${aiStatusClass}`}
+            title={aiStatusTitle(aiStatus)}
           >
-            <span className={`status-dot ${aiStatusClass}`} />
-            {aiStatus
-              ? `Investigation LLM · ${aiStatusText(aiStatus)}`
-              : "Checking investigation AI configuration"}
+            <span className={`status-dot ${aiStatusClass}`} aria-hidden="true" />
+            {aiStatusText(aiStatus)}
           </div>
-          <div className="slm-state">{slmStatusText(slmStatus)}</div>
+          <div className="slm-state" title={slmStatusTitle(slmStatus)}>
+            <span className={`status-dot ${slmStatusClass(slmStatus)}`} aria-hidden="true" />
+            {slmStatusText(slmStatus)}
+          </div>
         </div>
       </header>
 

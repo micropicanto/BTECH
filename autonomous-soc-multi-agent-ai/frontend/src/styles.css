@@ -56,8 +56,9 @@ h2 { color: #303337; font-size: 1.1rem; letter-spacing: -.02em; }
   text-transform: uppercase;
 }
 .system-state-group { display: grid; justify-items: end; gap: 5px; max-width: min(58vw, 680px); }
-.system-state { display: flex; align-items: center; gap: 9px; color: #62676c; font-size: .85rem; font-weight: 650; }
-.slm-state { color: #71767b; font-size: .72rem; text-align: right; overflow-wrap: anywhere; }
+.system-state, .slm-state { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.system-state { color: #62676c; font-size: .78rem; font-weight: 650; }
+.slm-state { color: #71767b; font-size: .72rem; text-align: right; }
 .status-dot { width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 12px #f59e0b; }
 .status-dot.online { background: #16a34a; box-shadow: 0 0 12px #16a34a; }
 .status-dot.error { background: #dc3545; box-shadow: 0 0 12px #dc3545; }
