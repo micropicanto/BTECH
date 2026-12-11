@@ -1,3 +1,4 @@
+import { formatDuration } from "../utils/duration";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -65,7 +66,7 @@ export function ExecutionTrace({ entries = [] }) {
               <span className="trace-order mono">{String(entry.order).padStart(2, "0")}</span>
               <strong>{entry.node_name}</strong>
               <StatusTag status={entry.status} />
-              <span className="trace-duration mono">{Number(entry.elapsed_ms).toFixed(1)} ms</span>
+              <span className="trace-duration mono">{formatDuration(entry.elapsed_ms)}</span>
             </div>
             {entry.selected_branch && (
               <p className="trace-detail">

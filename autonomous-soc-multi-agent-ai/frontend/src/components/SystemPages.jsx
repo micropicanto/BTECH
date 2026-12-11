@@ -1,3 +1,4 @@
+import { aiHealth, slmHealth } from "../utils/providerStatus";
 import {
   BookOpen,
   Download,
@@ -241,20 +242,6 @@ function IntegrationRow({ name, status, detail, source }) {
   );
 }
 
-function slmHealth(slmStatus) {
-  if (!slmStatus?.enabled || !slmStatus?.artifact_present) return "unavailable";
-  if (["error", "timeout"].includes(slmStatus?.last_inference_status)) return "degraded";
-  if (slmStatus?.artifact_checksum_verified && slmStatus?.loaded && slmStatus?.last_inference_status === "success") return "healthy";
-  return "configured";
-}
-
-function aiHealth(aiStatus) {
-  if (!aiStatus?.configured) return "unavailable";
-  if (aiStatus.last_inference_status === "success" && aiStatus.last_inference_provider === aiStatus.provider && aiStatus.last_inference_model === aiStatus.model) return "healthy";
-  if (aiStatus.last_inference_status && aiStatus.last_inference_status !== "not_run") return "degraded";
-  return "configured";
-}
-
 export function IntegrationsPage({
   slmStatus,
   aiStatus,
@@ -267,7 +254,7 @@ export function IntegrationsPage({
     <div className="page-stack">
       <PageHeader
         title="Integrations"
-        description="Health states reflect observed responses or persisted execution—not secret presence."
+        description="Inference badges describe the last observed run for the configured model. Current availability can change."
       />
       <section className="data-section integrations-list">
         <IntegrationRow
@@ -277,9 +264,9 @@ export function IntegrationsPage({
           source="GET /api/slm/status"
         />
         <IntegrationRow
-          name="Investigation LLM · Groq"
+          name="Investigation LLM"
           status={aiState}
-          detail={`${aiStatus?.provider ?? "Provider not recorded"} · ${aiStatus?.model ?? "Model not recorded"} · last run ${aiStatus?.last_inference_status ?? "not known"}`}
+          detail={`${aiStatus?.provider ?? "Provider not recorded"} · ${aiStatus?.model ?? "Model not recorded"}`}
           source="GET /api/ai/status"
         />
         <IntegrationRow
@@ -366,7 +353,7 @@ export function SettingsPage({ theme, onThemeChange, slmStatus, aiStatus }) {
           <dl className="detail-list">
             <div><dt>Provider</dt><dd>{aiStatus?.provider ?? "Not reported"}</dd></div>
             <div><dt>Model</dt><dd className="mono">{aiStatus?.model ?? "Not reported"}</dd></div>
-            <div><dt>Last inference</dt><dd>{aiStatus?.last_inference_status ?? "Not reported"}</dd></div>
+            <div><dt>Last observed model status</dt><dd>{aiHealth(aiStatus)}</dd></div>
           </dl>
         </div>
         <p className="safe-config-note">Secret values are intentionally omitted.</p>

@@ -1,3 +1,4 @@
+import { formatDuration } from "./duration";
 function providerName(provider) {
   return ({ groq: "GroqCloud", ollama: "Ollama", none: "AI disabled" })[provider] ?? provider ?? "AI";
 }
@@ -44,7 +45,7 @@ export function downloadInvestigation(result) {
     "",
     "Agent execution trace:",
     ...trace.map((entry) =>
-      `- ${entry.order}. ${entry.node_name}: ${entry.status}; ${Number(entry.elapsed_ms).toFixed(1)} ms` +
+      `- ${entry.order}. ${entry.node_name}: ${entry.status}; ${formatDuration(entry.elapsed_ms)}` +
       `${entry.selected_branch ? `; branch=${entry.selected_branch}` : ""}` +
       `${entry.details ? `; ${entry.details}` : ""}` +
       `${entry.error_type ? `; sanitized error type=${entry.error_type}` : ""}`,

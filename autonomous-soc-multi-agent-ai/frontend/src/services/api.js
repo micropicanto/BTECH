@@ -28,8 +28,20 @@ const apiRequest = async (path, options = {}) => {
   return response.json();
 };
 
-export const getStats = () => apiRequest("/dashboard/stats");
-export const getAlerts = () => apiRequest("/alerts");
+export async function getStats() {
+  const stats = await apiRequest("/dashboard/stats");
+  const fields = ["total_alerts", "critical", "high", "medium", "investigated", "alerts_requiring_review"];
+  if (!fields.every(key => Number.isSafeInteger(stats?.[key]) && stats[key] >= 0)) {
+    throw new Error("Invalid dashboard counts");
+  }
+  return stats;
+}
+
+export async function getAlerts() {
+  const alerts = await apiRequest("/alerts");
+  if (!Array.isArray(alerts)) throw new Error("Invalid alert list");
+  return alerts;
+}
 export const getAiStatus = () => apiRequest("/ai/status");
 export const getSlmStatus = () => apiRequest("/slm/status");
 

@@ -1,3 +1,4 @@
+import { metricCaption } from "../utils/dashboard";
 import { useMemo, useState } from "react";
 import { ArrowRight, Clock3 } from "lucide-react";
 import AlertTable from "./AlertTable";
@@ -153,17 +154,18 @@ function SeverityDistribution({ stats, alerts, onNavigate, loading, alertsLoaded
   );
 }
 
-function Metric({ label, value, note, onClick, className = "", loading }) {
+function Metric({ label, value, note, onClick, className = "", state }) {
+  const caption = metricCaption(state, note);
   return (
     <button
       type="button"
       className={`metric-cell ${className}`}
       onClick={onClick}
-      aria-label={`${label}: ${loading ? "loading" : value == null ? "unavailable" : value}. ${note}`}
+      aria-label={`${label}: ${value ?? "—"}. ${caption}`}
     >
       <span className="metric-label">{label}</span>
-      <strong className="metric-value">{loading || value == null ? "—" : Number(value).toLocaleString()}</strong>
-      <span className="metric-note">{loading ? "Loading" : note}</span>
+      <strong className="metric-value">{value == null ? "—" : Number(value).toLocaleString()}</strong>
+      <span className="metric-note">{caption}</span>
       <ArrowRight size={14} className="metric-arrow" aria-hidden="true" />
     </button>
   );
@@ -171,6 +173,8 @@ function Metric({ label, value, note, onClick, className = "", loading }) {
 
 export default function OverviewPage({
   stats,
+  metricState,
+  alertsStale,
   alerts,
   alertsLoaded,
   loading,
@@ -181,7 +185,7 @@ export default function OverviewPage({
 }) {
   const [range, setRange] = useState("7d");
   const recent = alerts.slice(0, 6);
-  const criticalAndHigh = Number(stats?.critical ?? 0) + Number(stats?.high ?? 0);
+  const criticalAndHigh = stats ? stats.critical + stats.high : null;
 
   return (
     <div className="page-stack">
@@ -192,26 +196,24 @@ export default function OverviewPage({
       <section className="metrics-strip" aria-label="All-record alert metrics">
         <Metric
           label="Total alerts"
-          value={stats?.total_alerts ?? (loading ? null : alerts.length)}
+          value={stats?.total_alerts}
           note="All records"
-          loading={loading}
+          state={metricState}
           onClick={() => onNavigate("alerts")}
         />
         <Metric
           label="Critical + high"
-          value={stats ? criticalAndHigh : alertsLoaded
-            ? alerts.filter((alert) => alert.priority === "CRITICAL" || alert.priority === "HIGH").length
-            : null}
+          value={criticalAndHigh}
           note="Initial triage priority"
           className="metric-alert"
-          loading={loading}
+          state={metricState}
           onClick={() => onNavigate("alerts", { priority: "CRITICAL,HIGH" })}
         />
         <Metric
           label="Investigated"
           value={stats?.investigated}
           note="Saved investigation"
-          loading={loading}
+          state={metricState}
           onClick={() => onNavigate("investigations")}
         />
         <Metric
@@ -219,7 +221,7 @@ export default function OverviewPage({
           value={stats?.alerts_requiring_review}
           note="Latest saved assessment"
           className="metric-review"
-          loading={loading}
+          state={metricState}
           onClick={() => onNavigate("alerts", { review: true })}
         />
       </section>
@@ -229,7 +231,7 @@ export default function OverviewPage({
           <div className="section-heading">
             <div>
               <h3>Alert volume</h3>
-              <p>Counts by alert creation date</p>
+              <p>{alertsStale ? "Stale · last available alert records" : "Counts by alert creation date"}</p>
             </div>
             <label className="range-select">
               <Clock3 size={14} aria-hidden="true" />
@@ -247,7 +249,7 @@ export default function OverviewPage({
           <div className="section-heading">
             <div>
               <h3>Priority distribution</h3>
-              <p>All stored alerts</p>
+              <p>{metricState === "stale" || alertsStale ? "Includes stale data" : "All stored alerts"}</p>
             </div>
           </div>
           <SeverityDistribution stats={stats} alerts={alerts} onNavigate={onNavigate} loading={loading} alertsLoaded={alertsLoaded} />
@@ -258,7 +260,7 @@ export default function OverviewPage({
         <div className="section-heading">
           <div>
             <h3>Recent alerts</h3>
-            <p>{loading ? "Loading stored records…" : `${alerts.length.toLocaleString()} total records`}</p>
+            <p>{loading ? "Loading stored records…" : !alertsLoaded ? "Alert data unavailable" : `${alertsStale ? "Stale · " : ""}${alerts.length.toLocaleString()} total records`}</p>
           </div>
           <a
             className="text-link"
@@ -275,7 +277,7 @@ export default function OverviewPage({
           <div className="table-skeleton" aria-label="Loading alerts">
             {[0, 1, 2, 3].map((item) => <span key={item} />)}
           </div>
-        ) : (
+        ) : alertsLoaded && (
           <AlertTable
             alerts={recent}
             compact

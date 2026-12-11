@@ -1,3 +1,4 @@
+import { initialMetrics, nextMetrics } from "./utils/dashboard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createAlert,
@@ -69,7 +70,10 @@ function attachAlert(result, alert) {
 
 export default function App() {
   const [route, setRoute] = useState(readRoute);
-  const [stats, setStats] = useState(null);
+  const [metrics, setMetrics] = useState(initialMetrics);
+  const stats = metrics.values;
+  const [alertsStale, setAlertsStale] = useState(false);
+  const refreshSequence = useRef(0);
   const [alerts, setAlerts] = useState([]);
   const [aiStatus, setAiStatus] = useState(null);
   const [slmStatus, setSlmStatus] = useState(null);
@@ -110,6 +114,7 @@ export default function App() {
   }, []);
 
   const refresh = useCallback(async () => {
+    const sequence = ++refreshSequence.current;
     setRefreshing(true);
     setApiError("");
     const results = await Promise.allSettled([
@@ -119,18 +124,20 @@ export default function App() {
       getSlmStatus(),
     ]);
     const [statsResult, alertsResult, aiResult, slmResult] = results;
-    if (statsResult.status === "fulfilled") setStats(statsResult.value);
+    if (sequence !== refreshSequence.current) return false;
+    setMetrics(previous => nextMetrics(previous, statsResult.value, alertsResult.value));
+    setAlertsStale(alertsResult.status === "rejected");
     if (alertsResult.status === "fulfilled") {
-      setAlerts(Array.isArray(alertsResult.value) ? alertsResult.value : []);
+      setAlerts(alertsResult.value);
+      setLastRefreshed(new Date());
       setAlertsLoaded(true);
     }
-    if (aiResult.status === "fulfilled") setAiStatus(aiResult.value);
-    if (slmResult.status === "fulfilled") setSlmStatus(slmResult.value);
+    setAiStatus(aiResult.value ?? null);
+    setSlmStatus(slmResult.value ?? null);
 
     const dataAvailable =
       statsResult.status === "fulfilled" && alertsResult.status === "fulfilled";
     setDataHealthy(dataAvailable);
-    setLastRefreshed(new Date());
     const errors = [
       responseError("Dashboard metrics", statsResult),
       responseError("Alerts", alertsResult),
@@ -361,6 +368,8 @@ export default function App() {
         pageContent = (
           <OverviewPage
             stats={stats}
+            metricState={metrics.state}
+            alertsStale={alertsStale && alertsLoaded}
             alerts={alerts}
             alertsLoaded={alertsLoaded}
             loading={loading}
@@ -393,7 +402,7 @@ export default function App() {
               />
             )}
             {lastRefreshed && (
-              <p className="table-footer-note">Last API refresh {lastRefreshed.toLocaleTimeString()}</p>
+              <p className="table-footer-note">{alertsStale ? "Stale · last successful alert refresh" : "Last successful alert refresh"} {lastRefreshed.toLocaleTimeString()}</p>
             )}
           </div>
         );

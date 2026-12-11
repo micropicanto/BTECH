@@ -1,12 +1,14 @@
 const statusNames = {
   healthy: "Verified healthy",
+  verified: "Verified",
+  unknown: "Unknown",
   configured: "Configured",
   degraded: "Degraded",
   unavailable: "Unavailable",
   unverified: "Not verified",
   not_implemented: "Not implemented",
   running: "Running",
-  completed: "Investigated",
+  completed: "Completed",
   investigated: "Investigated",
   triaged: "Triaged",
   pending: "Pending",
@@ -17,7 +19,7 @@ const statusNames = {
 };
 
 export default function StatusTag({ status, children, compact = false }) {
-  const tone = ["healthy", "completed", "investigated", "success"].includes(status)
+  const tone = ["healthy", "verified", "completed", "investigated", "success"].includes(status)
     ? "healthy"
     : ["degraded", "failed"].includes(status)
       ? "degraded"

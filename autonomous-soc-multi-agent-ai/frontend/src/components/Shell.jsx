@@ -1,3 +1,4 @@
+import { aiHealth, slmHealth } from "../utils/providerStatus";
 import {
   Activity,
   Network,
@@ -104,9 +105,10 @@ export function Sidebar({
           >
             <img
               className="brand-logo"
-              src={collapsed ? "/favicon.svg" : "/autonomous-soc-logo.svg"}
-              alt="Autonomous SOC"
+              src="/autonomous-soc-logo.svg"
+              alt=""
             />
+            <span className="brand-name">Autonomous SOC</span>
           </a>
           <button
             type="button"
@@ -185,25 +187,8 @@ export function Topbar({
   slmStatus,
 }) {
   const [title, description] = pageMeta[page] ?? pageMeta.overview;
-  const slmState = !slmStatus?.enabled || !slmStatus?.artifact_present
-    ? "unavailable"
-    : slmStatus.artifact_checksum_verified &&
-        slmStatus.loaded &&
-        slmStatus.last_inference_status === "success"
-      ? "healthy"
-      : "configured";
-  const aiState =
-    !aiStatus?.configured
-      ? "unavailable"
-      : aiStatus.last_inference_status &&
-          aiStatus.last_inference_status !== "not_run" &&
-          aiStatus.last_inference_status !== "success"
-        ? "degraded"
-        : aiStatus.last_inference_status === "success" &&
-            aiStatus.last_inference_provider === aiStatus.provider &&
-            aiStatus.last_inference_model === aiStatus.model
-          ? "healthy"
-          : "configured";
+  const slmState = slmHealth(slmStatus);
+  const aiState = aiHealth(aiStatus);
   return (
     <header className="topbar">
       <div className="topbar-title-group">
@@ -221,12 +206,12 @@ export function Topbar({
         </div>
       </div>
       <div className="topbar-actions">
-        <div className="topbar-status" aria-label="Model status">
+        <div className="topbar-status" aria-label="Last observed inference" title="Inference badges reflect recorded outcomes. Current availability can change.">
           <StatusTag compact status={slmState}>
-            SLM {slmState === "healthy" ? "verified" : slmState}
+            SLM · {slmState}
           </StatusTag>
           <StatusTag compact status={aiState}>
-            Groq {aiState === "healthy" ? "verified" : aiState}
+            {aiStatus?.provider === "groq" ? "Groq" : "LLM"} · {aiState}
           </StatusTag>
         </div>
         <button
