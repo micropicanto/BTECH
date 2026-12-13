@@ -250,3 +250,20 @@ def test_inference_timeout_configuration_is_bounded():
     except ValidationError:
         return
     raise AssertionError("timeouts above the documented cap must be rejected")
+
+
+def test_groq_retries_only_structured_generation_failure(monkeypatch, caplog):
+    import json
+    formats = []
+    def respond(request):
+        formats.append(json.loads(request.content)["response_format"]["type"])
+        if len(formats) == 1:
+            return httpx.Response(400, json={"error": {"code": "json_validate_failed",
+                                                        "failed_generation": "private fixture"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": VALID_ANALYSIS}}]})
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    monkeypatch.setattr("app.services.inference.httpx.Client", lambda timeout: client)
+    configure_groq(monkeypatch)
+    assert run_inference("Repeated failed logins", "fixture").status == "success"
+    assert formats == ["json_schema", "json_object"]
+    assert "json_validate_failed" in caplog.text and "private fixture" not in caplog.text

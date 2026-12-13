@@ -73,6 +73,12 @@ class PostgresStore:
         with self.connection() as db:
             return db.execute(sql + " ORDER BY score DESC,passage_id LIMIT %s", (*args,limit)).fetchall()
 
+    def scored_inventory(self, vector):
+        with self.connection() as db:
+            return db.execute("""SELECT passage_id, ingested_at, 1-(embedding <=> %s::vector)
+                FROM soc_knowledge_v1 WHERE revision=%s ORDER BY passage_id""",
+                (json.dumps(vector), self.revision)).fetchall()
+
 
 @lru_cache(maxsize=4)
 def store(backend, revision):

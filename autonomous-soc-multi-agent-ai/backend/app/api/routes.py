@@ -663,8 +663,28 @@ class KnowledgeSearch(BaseModel):
 
 
 @router.get("/knowledge")
-def knowledge_status():
-    return knowledge.status()
+def knowledge_status(db: Session = Depends(get_db)):
+    status = knowledge.status()
+    status["persisted_retrieval"] = False
+    if status["available"]:
+        revision, corpus = knowledge.corpus()
+        snapshots = select(Incident.retrieval_snapshot).where(
+            Incident.retrieval_snapshot.contains(revision)
+        ).order_by(Incident.id.desc())
+        for raw in db.scalars(snapshots.execution_options(yield_per=10)):
+            try:
+                saved = json.loads(raw)
+            except (ValueError, TypeError):
+                continue
+            if (isinstance(saved, dict) and saved.get("backend") == status["backend"]
+                    and saved.get("corpus_revision") == revision and saved.get("status") == "success"
+                    and isinstance(saved.get("passages"), list) and any(
+                        isinstance(p, dict) and isinstance(p.get("id"), str) and p["id"] in corpus
+                        and p.get("content_hash") == corpus[p["id"]]["content_hash"]
+                        for p in saved["passages"])):
+                status["persisted_retrieval"] = True
+                break
+    return status
 
 
 @router.post("/knowledge/search")

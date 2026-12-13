@@ -71,3 +71,21 @@ def test_duplicate_suppression():
     p=next(iter(r.corpus()[1].values()))
     rows=[dict(p,similarity=.9,lexical_score=.9),dict(p,similarity=.8,lexical_score=.8)]
     assert len(r.select(rows,3,.1,.26))==1
+
+
+def test_rag_badge_requires_matching_persisted_evidence(monkeypatch):
+    import json
+    from app.api.routes import knowledge_status
+    revision, corpus = r.corpus()
+    passage = next(iter(corpus.values()))
+    snapshot = dict(status="success", backend="pgvector", corpus_revision=revision,
+                    passages=[passage])
+    monkeypatch.setattr(r, "status", lambda: dict(backend="pgvector", available=True))
+    def check(*records):
+        db = SimpleNamespace(scalars=lambda statement: map(json.dumps, records))
+        return knowledge_status(db)["persisted_retrieval"]
+    assert not check(dict(snapshot, backend="chroma"), dict(snapshot, corpus_revision="old"),
+                     dict(snapshot, passages=[]), dict(snapshot, status="timeout"))
+    assert check(snapshot)
+    monkeypatch.setattr(r, "status", lambda: dict(backend="pgvector", available=False))
+    assert not check(snapshot)

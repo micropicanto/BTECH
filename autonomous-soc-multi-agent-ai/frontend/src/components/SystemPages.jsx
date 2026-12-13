@@ -226,6 +226,7 @@ function IntegrationRow({ name, status, detail, source }) {
 }
 
 export function IntegrationsPage({
+  knowledge,
   slmStatus,
   aiStatus,
   dataHealthy,
@@ -272,8 +273,10 @@ export function IntegrationsPage({
         />
         <IntegrationRow
           name="RAG"
-          status="unverified"
-          detail="Open Knowledge Base to check index availability and search stored passages."
+          status={knowledge?.available && knowledge.persisted_retrieval ? "healthy" : knowledge?.available ? "configured" : "unverified"}
+          detail={knowledge?.available
+            ? knowledge.persisted_retrieval ? "Index available. A stored investigation retrieved passages from this index revision." : "Index available. Awaiting a recorded retrieval from this revision."
+            : `Index status: ${knowledge?.state ?? "checking"}.`}
           source="GET /api/knowledge"
         />
         <IntegrationRow

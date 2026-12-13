@@ -121,21 +121,51 @@ def lexical_scores(query):
 
 
 def candidates(query,source=None):
-    db,saved=inventory()
-    _,rows=corpus()
-    vector=encoder.encode(query)
-    ranked=db.rank(vector,len(rows),source)
+    revision,rows=corpus()
+    if backend()=="pgvector":
+        records=store("pgvector",revision).scored_inventory(encoder.encode(query))
+        saved={key:stamp for key,stamp,_ in records}
+        if set(saved)!=set(rows):
+            raise LookupError("Corpus incomplete")
+        ranked=[(key,score) for key,_,score in records if not source or rows[key]["source"]==source]
+    else:
+        db,saved=inventory()
+        ranked=db.rank(encoder.encode(query),len(rows),source)
     lex=lexical_scores(query)
     return [dict(**rows[key],ingested_at=saved[key],similarity=float(sim),lexical_score=lex[key]) for key,sim in ranked]
 
 
-def select(rows,k,weight,minimum):
+# Related playbooks and definitions provide ranking context only. Incident
+# mappings still require a retrieved definition and supporting observation.
+TOPICS = {
+    "Authentication failures and brute force": ("T1110",),
+    "Network scanning and service discovery": ("T1046",),
+    "Unexpected PowerShell execution": ("T1059.001",),
+    "Persistence and recurring tasks": ("T1053.005", "T1543.003"),
+    "Privilege escalation and group membership": ("T1098",),
+    "Potential data exfiltration": ("T1567",),
+    "Ransomware and mass encryption": ("T1486",),
+}
+
+
+def select(rows,k,weight,minimum,passage_floor=None):
     selected=[]
     seen=set()
     for row in rows:
         row["rank_score"]=(1-weight)*row["similarity"]+weight*row["lexical_score"]
-    for row in sorted(rows,key=lambda r:-r["rank_score"]):
-        if row["rank_score"]<minimum or len(selected)>=k:
+    if max((row["rank_score"] for row in rows), default=0)<minimum:
+        return []
+    by_topic={row.get("technique") or row["section"]:row for row in rows}
+    for section, techniques in TOPICS.items():
+        group=[by_topic[key] for key in (section,*techniques) if key in by_topic]
+        if group:
+            peak=max(row["rank_score"] for row in group)
+            for row in group:
+                row["rank_score"] += .25 * (peak-row["rank_score"])
+    ranked=sorted(rows,key=lambda r:(-r["rank_score"],r["id"]))
+    floor=minimum if passage_floor is None else passage_floor
+    for row in ranked:
+        if row["rank_score"]<floor or len(selected)>=k:
             break
         if row["content_hash"] in seen or sum(len(r["text"]) for r in selected)+len(row["text"])>2400:
             continue
@@ -161,7 +191,7 @@ def search(query,k=3,source=None):
             future=POOL.submit(candidates,query,source)
             future.add_done_callback(lambda _:SLOTS.release())
             rows=future.result(timeout=5)
-            picked=select(rows,k,WEIGHT,MIN_SCORE)
+            picked=select(rows,k,WEIGHT,MIN_SCORE,PASSAGE_FLOOR)
             result.update(status="success" if picked else "no_match",passages=picked,
                           reason=None if picked else "Below relevance threshold")
     except (TimeoutError, QueryCanceled):
@@ -173,5 +203,6 @@ def search(query,k=3,source=None):
 
 
 # Selected on the development partition; see evaluation/rag_results.json.
-WEIGHT=0.10
-MIN_SCORE=0.26
+WEIGHT=0.20
+MIN_SCORE=0.27
+PASSAGE_FLOOR=0.16

@@ -1,69 +1,76 @@
-"""Tune on development, freeze the rule, then score held-out queries once."""
+"""Calibrate on development queries, then score the frozen rule on held-out queries."""
 import json
-from itertools import product
 from pathlib import Path
 from statistics import mean
 from time import perf_counter
-from app.knowledge.retrieval import candidates, INSTRUCTION, tokens
 
-ROOT=Path(__file__).resolve().parents[1]
+from app.knowledge import retrieval
+
+ROOT = Path(__file__).resolve().parents[1]
+
 
 def gather(cases):
-    results=[]
+    results = []
     for case in cases:
-        t=perf_counter()
-        rows=candidates(case["q"])
-        results.append((case,rows,1000*(perf_counter()-t)))
+        start = perf_counter()
+        rows = retrieval.candidates(case["q"])
+        results.append((case, rows, 1000 * (perf_counter() - start)))
     return results
 
-def measure(data,w,minimum,margin,guard):
-    relevant=irrelevant=accept=wrong=top1=hits=0
-    rr=recall3=0.
-    for case,rows,_ in data:
-        ranked=sorted([((1-w)*r["similarity"]+w*r["lexical_score"],r) for r in rows],key=lambda pair:-pair[0])
-        best=ranked[0][0]
-        gated=best>=minimum and best-ranked[1][0]>=margin
-        if guard and (INSTRUCTION.search(case["q"]) or len(tokens(case["q"]))<2):
-            gated=False
-        valid=case["relevant"]
+
+def measure(data, weight, minimum, floor):
+    metrics = {key: [] for key in ("hit_at_1", "hit_at_3", "recall_at_1", "recall_at_3",
+                                   "mrr_at_3", "coverage", "rejection")}
+    for case, rows, _ in data:
+        query = case["q"]
+        selected = retrieval.select(rows, 3, weight, minimum, floor)
+        if len(retrieval.tokens(query)) < 2 or retrieval.INSTRUCTION.search(query):
+            selected = []
+        valid = set(case["relevant"])
         if not valid:
-            irrelevant+=1
-            wrong+=gated
+            metrics["rejection"].append(not selected)
             continue
-        relevant+=1
-        accept+=gated
-        credited=set()
-        for index,(score,row) in enumerate(ranked[:3]):
-            if not gated or score<minimum:continue
-            matches=set(valid)&{row["section"],row.get("technique")}
-            if matches and not credited:
-                hits+=1
-                top1+=index==0
-                rr+=1/(index+1)
-            credited.update(matches)
-        recall3+=len(credited)/len(valid)
-    return dict(relevant=relevant,unrelated_or_insufficient=irrelevant,hit_at_1=top1/relevant,
-                hit_at_3=hits/relevant,recall_at_3=recall3/relevant,mrr_at_3=rr/relevant,
-                coverage=accept/relevant,false_rejection=1-accept/relevant,
-                rejection=1-wrong/irrelevant,false_acceptance=wrong/irrelevant)
+        matches = [valid.intersection((r["section"], r.get("technique"))) for r in selected]
+        first = next((i for i, m in enumerate(matches, 1) if m), None)
+        metrics["coverage"].append(bool(selected))
+        metrics["hit_at_1"].append(first == 1)
+        metrics["hit_at_3"].append(first is not None)
+        metrics["recall_at_1"].append(len(matches[0]) / len(valid) if matches else 0)
+        metrics["recall_at_3"].append(len(set().union(*matches)) / len(valid))
+        metrics["mrr_at_3"].append(1 / first if first else 0)
+    return {key: mean(values) for key, values in metrics.items()}
+
 
 def main():
-    cases=json.loads((ROOT/"evaluation/rag_cases.json").read_text())
-    dev=gather(cases["development"])
-    grid=[]
-    for w,threshold,margin in product((0,.10,.20,.35),(.18,.22,.26,.30,.34,.38,.42), (0,.01,.03)):
-        m=measure(dev,w,threshold,margin,True)
-        grid.append(((m["rejection"]>=.90,m["hit_at_3"]+m["rejection"],m["mrr_at_3"],m["recall_at_3"],-margin),w,threshold,margin))
-    _,w,threshold,margin=max(grid)
-    test=gather(cases["heldout"])
-    results=dict(parameters=dict(weight=w,minimum=threshold,margin=margin),development=measure(dev,w,threshold,margin,True),
-                 heldout={key:measure(test,*args) for key,args in {
-                     "minilm_phase41":(0,.11734893,0,False),"tfidf_phase41":(1,.38615271,0,False),
-                     "improved":(w,threshold,margin,True)}.items()},
-                 candidate_latency_ms=dict(first=dev[0][2],warm_mean=mean(t for _,_,t in test),
-                     warm_p95=sorted(t for _,_,t in test)[int(.95*(len(test)-1))]))
-    print(json.dumps(results,indent=2))
-    (ROOT/"evaluation/rag_results.json").write_text(json.dumps(results,indent=2)+"\n")
+    cases = json.loads((ROOT / "evaluation/rag_cases.json").read_text())
+    dev = gather(cases["development"])
+    # Prefer the middle of a threshold plateau to its most permissive edge.
+    options = []
+    for weight in (0, .10, .20, .35):
+        for floor in (.12, .16, .20, .24):
+            plateaus = {}
+            for i in range(20, 46):
+                threshold = i / 100
+                if threshold < floor:
+                    continue
+                m = measure(dev, weight, threshold, floor)
+                key = (m["rejection"] >= .90, m["hit_at_3"] + m["rejection"],
+                       m["recall_at_3"], m["mrr_at_3"])
+                plateaus.setdefault(key, []).append(threshold)
+            key = max(plateaus)
+            thresholds = plateaus[key]
+            options.append((key, len(thresholds), floor, weight, thresholds[len(thresholds)//2]))
+    _, _, floor, weight, threshold = max(options)
+    test = gather(cases["heldout"])
+    timings = sorted(t for _, _, t in test)
+    results = dict(parameters=dict(weight=weight, minimum=threshold, passage_floor=floor),
+                   development=measure(dev, weight, threshold, floor),
+                   heldout=measure(test, weight, threshold, floor),
+                   candidate_latency_ms=dict(first=dev[0][2], warm_mean=mean(timings),
+                                             warm_p95=timings[int(.95*(len(timings)-1))]))
+    print(json.dumps(results, indent=2))
+    (ROOT/"evaluation/rag_results.json").write_text(json.dumps(results, indent=2)+"\n")
 
-if __name__=="__main__":
+
+if __name__ == "__main__":
     main()

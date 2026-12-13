@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { getKnowledge, searchKnowledge } from "../services/api";
+import { useState } from "react";
+import { searchKnowledge } from "../services/api";
 import { PageHeader } from "./Shell";
 import { formatDuration } from "../utils/duration";
 
@@ -39,14 +39,9 @@ export function Grounding({ result }) {
   </section>;
 }
 
-export function KnowledgeBasePage() {
-  const [index,setIndex] = useState(null), [error,setError] = useState("");
+export function KnowledgeBasePage({ index }) {
+  const [error,setError] = useState("");
   const [query,setQuery] = useState(""), [result,setResult] = useState(null), [busy,setBusy] = useState(false);
-  useEffect(() => {
-    let mounted = true;
-    getKnowledge().then(s => mounted && setIndex(s)).catch(() => mounted && setError("Index status unavailable."));
-    return () => { mounted = false; };
-  }, []);
   async function submit(e) {
     e.preventDefault();
     if (!query.trim() || busy) return;

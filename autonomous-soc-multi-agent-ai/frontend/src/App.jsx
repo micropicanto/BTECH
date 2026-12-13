@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createAlert,
   getAiStatus,
+  getKnowledge,
   getAlertInvestigation,
   getAlerts,
   getSlmStatus,
@@ -76,6 +77,7 @@ export default function App() {
   const refreshSequence = useRef(0);
   const [alerts, setAlerts] = useState([]);
   const [aiStatus, setAiStatus] = useState(null);
+  const [knowledge, setKnowledge] = useState(null);
   const [slmStatus, setSlmStatus] = useState(null);
   const [alertsLoaded, setAlertsLoaded] = useState(false);
   const [dataHealthy, setDataHealthy] = useState(false);
@@ -122,8 +124,9 @@ export default function App() {
       getAlerts(),
       getAiStatus(),
       getSlmStatus(),
+      getKnowledge(),
     ]);
-    const [statsResult, alertsResult, aiResult, slmResult] = results;
+    const [statsResult, alertsResult, aiResult, slmResult, knowledgeResult] = results;
     if (sequence !== refreshSequence.current) return false;
     setMetrics(previous => nextMetrics(previous, statsResult.value, alertsResult.value));
     setAlertsStale(alertsResult.status === "rejected");
@@ -133,6 +136,7 @@ export default function App() {
       setAlertsLoaded(true);
     }
     setAiStatus(aiResult.value ?? null);
+    setKnowledge(knowledgeResult.value ?? { state: "unknown" });
     setSlmStatus(slmResult.value ?? null);
 
     const dataAvailable =
@@ -409,7 +413,7 @@ export default function App() {
         pageContent = <ThreatIntelligencePage alerts={alerts} />;
         break;
       case "knowledge-base":
-        pageContent = <KnowledgeBasePage />;
+        pageContent = <KnowledgeBasePage index={knowledge} />;
         break;
       case "reports":
         pageContent = <ReportsPage alerts={alerts} onOpen={openAlert} onDownload={downloadReport} />;
@@ -425,6 +429,7 @@ export default function App() {
       case "integrations":
         pageContent = (
           <IntegrationsPage
+            knowledge={knowledge}
             slmStatus={slmStatus}
             aiStatus={aiStatus}
             dataHealthy={dataHealthy}
