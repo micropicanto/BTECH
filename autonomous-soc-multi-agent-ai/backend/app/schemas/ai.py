@@ -20,6 +20,13 @@ class AIHypothesis(BaseModel):
     contradicting_evidence: list[BoundedText] = Field(default_factory=list, max_length=6)
 
 
+class SourceSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    citation_id: str = Field(min_length=1,max_length=32)
+    excerpt: str = Field(min_length=1,max_length=1200)
+    observation: str = Field(max_length=500)
+
+
 class AIAnalysis(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -34,3 +41,5 @@ class AIAnalysis(BaseModel):
     missing_information: list[BoundedText] = Field(default_factory=list, max_length=10)
     uncertainty: str = Field(min_length=1, max_length=1000)
     recommendations: list[BoundedText] = Field(default_factory=list, max_length=10)
+
+    source_selections: list[SourceSelection] = Field(default_factory=list, max_length=5)

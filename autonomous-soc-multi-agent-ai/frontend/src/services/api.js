@@ -58,3 +58,6 @@ export const investigateAlert = (alertId) =>
 
 export const getAlertInvestigation = (alertId) =>
   apiRequest(`/alerts/${alertId}/investigation`);
+
+export const getKnowledge = () => apiRequest("/knowledge");
+export const searchKnowledge = query => apiRequest("/knowledge/search", { method: "POST", body: JSON.stringify({query}) });

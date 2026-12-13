@@ -94,6 +94,14 @@ export function downloadInvestigation(result) {
     );
   }
 
+  const r = result.retrieval;
+  content.push("", "Knowledge retrieval", r ? r.status + " · " + (r.reason || r.backend) : "Historical investigation · retrieval was not performed.");
+  if (r) {
+    content.push("Corpus " + (r.corpus_revision ?? "unavailable"), "Encoder " + (r.embedding_model ?? "unavailable") + " · " + (r.embedding_revision ?? ""));
+    for (const claim of r.claims ?? []) content.push(claim.origin + ": " + claim.text + " [" + claim.citation_id + "]");
+    for (const m of r.mappings ?? []) content.push(m.status + ": " + m.technique + " " + m.name + " [" + m.citation_id + "]", m.observation, m.rationale);
+    for (const p of r.passages ?? []) content.push("[" + p.citation_id + "] " + p.title + " · " + p.revision + " · " + p.section, p.text, p.url || "Project-owned playbook", "SHA-256 " + p.content_hash);
+  }
   const blob = new Blob([content.join("\n")], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

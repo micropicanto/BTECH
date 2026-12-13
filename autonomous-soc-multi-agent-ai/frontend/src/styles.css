@@ -633,3 +633,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
     transition-duration: .01ms !important;
   }
 }
+
+.knowledge-panel { padding: 16px; overflow-wrap: anywhere; }
+.knowledge-panel h3 { margin-top: 0; }
+.knowledge-panel form { display: grid; gap: 10px; max-width: 720px; justify-items: start; }
+.knowledge-panel .form-field { width: 100%; }
+.knowledge-panel details, .knowledge-passage { border-top: 1px solid var(--border); padding: 12px 0; }
+.knowledge-panel summary { cursor: pointer; line-height: 1.55; }
+.knowledge-passage blockquote { border-left: 2px solid var(--border); margin: 10px 0; padding-left: 12px; }
+.knowledge-panel p, .knowledge-passage blockquote { font-size: 13px; line-height: 1.5; }
+.knowledge-panel small { color: var(--text-secondary); font-size: 12px; }

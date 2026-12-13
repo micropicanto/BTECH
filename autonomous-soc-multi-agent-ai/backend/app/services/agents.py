@@ -44,6 +44,7 @@ class InvestigationResult:
     investigation_id: str
     orchestration_engine: str
     graph_path: list[str]
+    retrieval: dict | None
     execution_trace: list[dict]
     human_review_required: bool
     risk_rationale: str
@@ -274,8 +275,8 @@ class ModelAgent:
 
     name = "LLM Reasoning Agent"
 
-    def run(self, message, source):
-        inference = run_inference(message, source)
+    def run(self, message, source, passages=()):
+        inference = run_inference(message, source, passages) if passages else run_inference(message, source)
         if inference.analysis:
             evidence = [
                 "AI-generated assessment is advisory and not independently verified.",
@@ -456,6 +457,7 @@ class Orchestrator:
             orchestration_engine="langgraph",
             graph_path=state["graph_path"],
             execution_trace=trace,
+            retrieval=state.get("retrieval", {"status":"skipped","reason":"Retrieval disabled or route skipped","passages":[]}),
             human_review_required=state["human_review_required"],
             risk_rationale=state["risk_rationale"],
         )

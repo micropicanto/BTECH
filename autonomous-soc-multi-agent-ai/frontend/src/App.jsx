@@ -1,3 +1,4 @@
+import { KnowledgeBasePage } from "./components/Knowledge";
 import { initialMetrics, nextMetrics } from "./utils/dashboard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -17,7 +18,6 @@ import {
   AgentActivityPage,
   IntegrationsPage,
   InvestigationsPage,
-  KnowledgeBasePage,
   ReportsPage,
   SettingsPage,
   ThreatIntelligencePage,
@@ -190,12 +190,7 @@ export default function App() {
     [alerts, route.alertId],
   );
   const workspaceResult = route.alertId ? investigationCache[route.alertId] ?? null : null;
-  const graphVerified = Object.values(investigationCache).some(
-    (result) =>
-      result?.orchestration_engine === "langgraph" &&
-      Array.isArray(result.execution_trace) &&
-      result.execution_trace.length > 0,
-  );
+  const graphVerified = aiStatus?.persisted_langgraph === true;
 
   useEffect(() => {
     const alertId = route.alertId;

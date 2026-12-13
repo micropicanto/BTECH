@@ -86,6 +86,8 @@ class Incident(Base):
         nullable=True,
     )
 
+    retrieval_snapshot: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     execution_trace: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,

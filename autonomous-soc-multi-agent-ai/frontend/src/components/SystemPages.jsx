@@ -178,23 +178,6 @@ export function ThreatIntelligencePage({ alerts }) {
   );
 }
 
-export function KnowledgeBasePage() {
-  return (
-    <div className="page-stack">
-      <PageHeader
-        title="Knowledge base"
-        description="No retrieval corpus is connected in this phase."
-      />
-      <div className="unavailable-surface">
-        <BookOpen size={20} aria-hidden="true" />
-        <h3>RAG is not implemented</h3>
-        <p>There is no knowledge index or document search to show. This page will become available in the dedicated RAG phase; no sample documents are shown as if they were real.</p>
-        <StatusTag status="not_implemented">Unavailable</StatusTag>
-      </div>
-    </div>
-  );
-}
-
 export function AgentActivityPage({ investigations, loading }) {
   return (
     <div className="page-stack">
@@ -260,7 +243,7 @@ export function IntegrationsPage({
         <IntegrationRow
           name="SLM · CPU ONNX"
           status={slmState}
-          detail={`${slmStatus?.model_id ?? "DeBERTa model"} · ${slmStatus?.artifact_checksum_verified ? "artifact checksum verified" : "artifact not yet verified"}`}
+          detail={`${slmStatus?.model_id ?? "DeBERTa model"} · ${slmStatus?.persisted_success ? "successful inference recorded for this model revision" : slmStatus?.artifact_checksum_verified ? "artifact checksum verified" : "artifact not yet verified"}`}
           source="GET /api/slm/status"
         />
         <IntegrationRow
@@ -272,7 +255,7 @@ export function IntegrationsPage({
         <IntegrationRow
           name="LangGraph"
           status={graphVerified ? "healthy" : "unverified"}
-          detail={graphVerified ? "A persisted LangGraph trace was returned by the API." : "No persisted LangGraph trace has been loaded yet."}
+          detail={graphVerified ? "The database contains a LangGraph trace with a completed node." : "No completed LangGraph run has been verified from stored traces."}
           source="Persisted investigation trace"
         />
         <IntegrationRow
@@ -289,9 +272,9 @@ export function IntegrationsPage({
         />
         <IntegrationRow
           name="RAG"
-          status="not_implemented"
-          detail="Knowledge retrieval is planned for a later phase."
-          source="Not implemented"
+          status="unverified"
+          detail="Open Knowledge Base to check index availability and search stored passages."
+          source="GET /api/knowledge"
         />
         <IntegrationRow
           name="External threat intelligence"

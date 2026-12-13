@@ -1,3 +1,4 @@
+import { Grounding } from "./Knowledge";
 import { formatDuration } from "../utils/duration";
 import { useState } from "react";
 import {
@@ -328,6 +329,7 @@ export default function InvestigationWorkspace({
               <ExecutionTrace entries={result?.execution_trace ?? []} />
             </div>
           )}
+          {["AI Analysis", "Agent Execution"].includes(activeTab) && <Grounding result={result} />}
           {activeTab === "Raw Data" && (
             <div className="raw-data-panel">
               <div className="raw-data-heading"><FileJson size={15} /><span>Stored alert and investigation response</span></div>

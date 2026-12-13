@@ -124,3 +124,7 @@ def migrate_database(engine: Engine) -> None:
             _INCIDENT_LANGGRAPH_COLUMNS,
         )
         _record_migration(engine, "0003_langgraph_execution_trace")
+
+    if not _migration_applied(engine, "0004_retrieval_snapshot"):
+        _add_missing_columns(engine, "incidents", {"retrieval_snapshot":"TEXT"})
+        _record_migration(engine, "0004_retrieval_snapshot")

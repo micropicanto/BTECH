@@ -6,7 +6,7 @@
       "framework": "fastapi",
       "functions": {
         "index.py": {
-          "includeFiles": "models/**",
+          "includeFiles": "{models,knowledge}/**",
           "maxDuration": 60
         }
       }

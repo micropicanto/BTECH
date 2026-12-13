@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.services.agents import AgentFinding, RiskAssessmentAgent
 from app.services.inference import provider_configuration
+from app.knowledge import retrieval as knowledge
+from app.knowledge.grounding import ground
 
 
 logger = logging.getLogger(__name__)
@@ -71,6 +73,7 @@ class InvestigationState(TypedDict, total=False):
     triage: dict[str, Any]
     manual_override: bool
     investigation_routed: bool
+    retrieval: dict
     observed_indicators: list[str]
     log_findings: list[dict[str, Any]]
     threat_intelligence_findings: list[dict[str, Any]]
@@ -388,9 +391,21 @@ def build_investigation_graph(orchestrator):
             fallback,
         )
 
+    def retrieve(state):
+        def operation():
+            result = knowledge.search(state["message"][:2048])
+            status = {"success":"completed","no_match":"completed","timeout":"failed","unavailable":"unavailable"}[result["status"]]
+            return {"retrieval":ground(result,state["message"]), "_trace_status":status,
+                    "_trace_details":result["status"] + " · " + (result["reason"] or f"{len(result['passages'])} passages")}
+        return _execute_node(state,"Knowledge Retrieval",operation,
+            lambda: {"retrieval":{"status":"unavailable","reason":"Retrieval failed","passages":[]}})
+
     def llm_reasoning(state: InvestigationState) -> dict[str, Any]:
         def operation():
-            outcome = orchestrator.model.run(state["message"], state["source"])
+            retrieval = state.get("retrieval")
+            passages = (retrieval or {}).get("passages", [])
+            args = (state["message"], state["source"])
+            outcome = orchestrator.model.run(*args, passages) if passages else orchestrator.model.run(*args)
             inference = outcome.inference
             analysis = inference.analysis
             if analysis:
@@ -425,8 +440,9 @@ def build_investigation_graph(orchestrator):
                 else "rule_based_fallback"
             )
             return {
+                **({"retrieval":ground(retrieval,state["message"],analysis.source_selections if analysis else [])} if retrieval else {}),
                 "llm_findings": [_finding_dict(outcome.finding)],
-                "ai_analysis": analysis,
+                "ai_analysis": analysis.model_copy(update={"source_selections":[]}) if analysis else None,
                 "hypotheses": hypotheses,
                 "missing_information": missing_information,
                 "uncertainty": uncertainty,
@@ -614,6 +630,10 @@ def build_investigation_graph(orchestrator):
         return state["route_decision"]
 
     builder = StateGraph(InvestigationState)
+    rag_enabled = knowledge.backend() in {"chroma","pgvector"}
+    if rag_enabled:
+        builder.add_node("knowledge_retrieval", retrieve)
+        builder.add_edge("knowledge_retrieval", "llm_reasoning")
     builder.add_node("log_analysis", log_analysis)
     builder.add_node("threat_intelligence", threat_intelligence)
     builder.add_node("related_event_analysis", related_event_analysis)
@@ -630,7 +650,7 @@ def build_investigation_graph(orchestrator):
         "investigation",
         investigation_route,
         {
-            "llm_reasoning": "llm_reasoning",
+            "llm_reasoning": "knowledge_retrieval" if rag_enabled else "llm_reasoning",
             "rule_based_only": "risk_assessment",
         },
     )

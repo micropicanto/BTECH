@@ -91,6 +91,7 @@ def test_versioned_triage_migration_preserves_existing_alerts():
         "0001_incident_ai_metadata",
         "0002_slm_alert_triage",
         "0003_langgraph_execution_trace",
+        "0004_retrieval_snapshot",
     ]
     assert {
         "triage_model_id",

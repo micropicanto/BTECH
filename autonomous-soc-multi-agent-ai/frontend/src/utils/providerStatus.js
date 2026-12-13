@@ -14,6 +14,7 @@ export function slmHealth(status) {
   if (status?.enabled === false || status?.artifact_present === false) return "unavailable";
   if (status?.enabled !== true || status.artifact_present !== true) return "unknown";
   if (["error", "timeout"].includes(status.last_inference_status)) return "degraded";
+  if (status.persisted_success === true) return "verified";
   if (status.loaded && status.artifact_checksum_verified && status.last_inference_status === "success") {
     return "verified";
   }

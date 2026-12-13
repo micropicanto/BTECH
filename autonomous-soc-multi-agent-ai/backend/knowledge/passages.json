@@ -1,0 +1,294 @@
+[
+  {
+    "document_id": "T1046",
+    "source": "MITRE",
+    "title": "Network Service Discovery",
+    "url": "https://attack.mitre.org/techniques/T1046",
+    "revision": "Enterprise v20.1",
+    "publication_date": "2017-05-31",
+    "section": "Technique definition",
+    "text": "Adversaries may attempt to get a listing of services running on remote hosts and local network infrastructure devices, including those that may be vulnerable to remote software exploitation.",
+    "content_hash": "f73ed399a7f9c9d80b968a8edc374d304e0eb5d71fdcdf263b275f9860616502",
+    "technique": "T1046",
+    "tactics": [
+      "discovery"
+    ],
+    "stix_id": "attack-pattern--e3a12395-188d-4051-9a16-ea8e14d07b88",
+    "modified": "2026-11-03T21:48:02.694Z",
+    "id": "T1046-0cb5e5cd9ffb68ba"
+  },
+  {
+    "document_id": "T1053.005",
+    "source": "MITRE",
+    "title": "Scheduled Task",
+    "url": "https://attack.mitre.org/techniques/T1053/005",
+    "revision": "Enterprise v20.1",
+    "publication_date": "2019-11-27",
+    "section": "Technique definition",
+    "text": "Adversaries may abuse the Windows Task Scheduler to perform task scheduling for initial or recurring execution of malicious code.",
+    "content_hash": "fcbe2d324ec91dcf28b3e1ef08fed462f53700689d23187c16557397ba8bf7e8",
+    "technique": "T1053.005",
+    "tactics": [
+      "execution",
+      "persistence",
+      "privilege-escalation"
+    ],
+    "stix_id": "attack-pattern--005a06c6-14bf-4118-afa0-ebcd8aebb0c9",
+    "modified": "2026-05-12T15:12:00.618Z",
+    "id": "T1053.005-6759f982c3141dc7"
+  },
+  {
+    "document_id": "T1059.001",
+    "source": "MITRE",
+    "title": "PowerShell",
+    "url": "https://attack.mitre.org/techniques/T1059/001",
+    "revision": "Enterprise v20.1",
+    "publication_date": "2020-03-09",
+    "section": "Technique definition",
+    "text": "Adversaries may abuse PowerShell commands and scripts for execution.",
+    "content_hash": "0d2cd14bba83d3325d15c84e70c0b0d97d9cf78a5853081212ba48786debc968",
+    "technique": "T1059.001",
+    "tactics": [
+      "execution"
+    ],
+    "stix_id": "attack-pattern--970a3432-3237-47ad-bcca-7d8cbb217736",
+    "modified": "2026-09-18T13:23:14.419Z",
+    "id": "T1059.001-817808a14c27f22f"
+  },
+  {
+    "document_id": "T1098",
+    "source": "MITRE",
+    "title": "Account Manipulation",
+    "url": "https://attack.mitre.org/techniques/T1098",
+    "revision": "Enterprise v20.1",
+    "publication_date": "2017-05-31",
+    "section": "Technique definition",
+    "text": "Adversaries may manipulate accounts to maintain and/or elevate access to victim systems.",
+    "content_hash": "de69c51255341b62cefcaf432d5f0d060d6d57f4ebf619b3a34e25a8a8341c89",
+    "technique": "T1098",
+    "tactics": [
+      "persistence",
+      "privilege-escalation"
+    ],
+    "stix_id": "attack-pattern--a10641f4-87b4-45a3-a906-92a149cb2c27",
+    "modified": "2026-05-12T15:12:00.706Z",
+    "id": "T1098-56692fc8866dad4d"
+  },
+  {
+    "document_id": "T1110",
+    "source": "MITRE",
+    "title": "Brute Force",
+    "url": "https://attack.mitre.org/techniques/T1110",
+    "revision": "Enterprise v20.1",
+    "publication_date": "2017-05-31",
+    "section": "Technique definition",
+    "text": "Adversaries may use brute force techniques to gain access to accounts when passwords are unknown or when password hashes are obtained.(Citation: TrendMicro Pawn Storm Dec 2020) Without knowledge of the password for an account or set of accounts, an adversary may systematically guess the password using a repetitive or iterative mechanism.(Citation: Dragos Crashoverride 2018) Brute forcing passwords can take place via interaction with a service that will check the validity of those credentials or offline against previously acquired credential data, such as password hashes.",
+    "content_hash": "e5199b8f447836f221dd3a033e2a4a051a523fd2ceb11c309b68d1f8ab34a5c7",
+    "technique": "T1110",
+    "tactics": [
+      "credential-access"
+    ],
+    "stix_id": "attack-pattern--a93494bb-4b80-4ea1-8695-3236a49916fd",
+    "modified": "2026-11-03T21:47:10.515Z",
+    "id": "T1110-db6a7cb80cfcfe29"
+  },
+  {
+    "document_id": "T1486",
+    "source": "MITRE",
+    "title": "Data Encrypted for Impact",
+    "url": "https://attack.mitre.org/techniques/T1486",
+    "revision": "Enterprise v20.1",
+    "publication_date": "2019-03-15",
+    "section": "Technique definition",
+    "text": "Adversaries may encrypt data on target systems or on large numbers of systems in a network to interrupt availability to system and network resources.",
+    "content_hash": "83d752696c52628380f4baaa633f89075ff75e4a20d63e17b9b80623e39f46f0",
+    "technique": "T1486",
+    "tactics": [
+      "impact"
+    ],
+    "stix_id": "attack-pattern--b80d107d-fa0d-4b60-9684-b0433e8bdba0",
+    "modified": "2026-05-12T15:12:00.709Z",
+    "id": "T1486-5f2f59f8556ae5c1"
+  },
+  {
+    "document_id": "T1543.003",
+    "source": "MITRE",
+    "title": "Windows Service",
+    "url": "https://attack.mitre.org/techniques/T1543/003",
+    "revision": "Enterprise v20.1",
+    "publication_date": "2020-01-17",
+    "section": "Technique definition",
+    "text": "Adversaries may create or modify Windows services to repeatedly execute malicious payloads as part of persistence.",
+    "content_hash": "6208096bd6a52aaab375ebdd61a1a492d2d857bd656a32d7bede0a5c011299dc",
+    "technique": "T1543.003",
+    "tactics": [
+      "persistence",
+      "privilege-escalation"
+    ],
+    "stix_id": "attack-pattern--2959d63f-73fd-46a1-abd2-109d7dcede32",
+    "modified": "2026-05-12T15:12:00.623Z",
+    "id": "T1543.003-c63d141cd2f68217"
+  },
+  {
+    "document_id": "T1567",
+    "source": "MITRE",
+    "title": "Exfiltration Over Web Service",
+    "url": "https://attack.mitre.org/techniques/T1567",
+    "revision": "Enterprise v20.1",
+    "publication_date": "2020-03-09",
+    "section": "Technique definition",
+    "text": "Adversaries may use an existing, legitimate external Web service to exfiltrate data rather than their primary command and control channel.",
+    "content_hash": "980f13648a812a4ba1d69dc08aed6eaef88598f8d71062551f3f727b4f0123fd",
+    "technique": "T1567",
+    "tactics": [
+      "exfiltration"
+    ],
+    "stix_id": "attack-pattern--40597f16-0963-4249-bf4c-ac93b7fb9807",
+    "modified": "2026-05-12T15:12:00.628Z",
+    "id": "T1567-ae24b665927b9e9c"
+  },
+  {
+    "document_id": "cisa-ir",
+    "source": "CISA",
+    "title": "Federal Government Cybersecurity Incident and Vulnerability Response Playbooks",
+    "url": "https://www.cisa.gov/sites/default/files/2023-01/federal_government_cybersecurity_incident_and_vulnerability_response_playbooks_508c_5.pdf#page=10",
+    "revision": "November 2021",
+    "publication_date": "2021-11",
+    "section": "Evidence preservation · PDF page 10",
+    "text": "Collect and preserve data for incident verification, categorization, prioritization, mitigation, reporting, and attribution.",
+    "content_hash": "135006add83a856be041f5a30e8e402c7bad3855472aa9f541ee8e02c75094c6",
+    "id": "cisa-ir-ef7e9c3e63b5a9de"
+  },
+  {
+    "document_id": "nist-ir",
+    "source": "NIST",
+    "title": "Incident Response Recommendations and Considerations for Cybersecurity Risk Management",
+    "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-61r3.pdf#page=37",
+    "revision": "SP 800-61 Rev. 3",
+    "publication_date": "2025-04",
+    "section": "Evidence preservation · PDF page 37",
+    "text": "Collect and retain evidence from an incident in accordance with the organization’s evidence preservation procedures and data retention policies, and consider factors such as the possibility of prosecution, and the cost of retaining the data and the hardware and software needed to access the data in the future.",
+    "content_hash": "018f7f45cd3dba64b6a4980b252c1fa9531b54586c2b2017ebaad431625d3bac",
+    "id": "nist-ir-3401b1644d748384"
+  },
+  {
+    "document_id": "soc-playbook",
+    "source": "Project",
+    "title": "Autonomous SOC defensive investigation playbooks",
+    "url": null,
+    "revision": "1.0",
+    "publication_date": null,
+    "section": "Network scanning and service discovery",
+    "text": "Review connection attempts to many ports or hosts over a short interval. Compare the source, destination range and timing with the approved vulnerability scanner inventory and maintenance schedule.",
+    "content_hash": "0e3e37b487dc471238bb6712eeaf059f18f54a29e831aa65aa29e16a85e5e3f8",
+    "id": "soc-playbook-01eeea493ac38a34"
+  },
+  {
+    "document_id": "soc-playbook",
+    "source": "Project",
+    "title": "Autonomous SOC defensive investigation playbooks",
+    "url": null,
+    "revision": "1.0",
+    "publication_date": null,
+    "section": "Approved backups and benign administration",
+    "text": "Match scheduled backups and routine archive uploads to the registered recovery destination, approved job identity, expected volume and change window. Preserve the benign explanation where those records agree.",
+    "content_hash": "28f0176df6c21f338208922f0996e935ff10efb034df7b2923787f538c4a521b",
+    "id": "soc-playbook-2b61f95a520addea"
+  },
+  {
+    "document_id": "soc-playbook",
+    "source": "Project",
+    "title": "Autonomous SOC defensive investigation playbooks",
+    "url": null,
+    "revision": "1.0",
+    "publication_date": null,
+    "section": "Authentication failures and brute force",
+    "text": "Compare repeated failed sign-ins, password guesses and account lockouts by identity and source. Check whether a successful login followed the failures and whether a misconfigured service used old credentials.",
+    "content_hash": "ebc5c8beba22a005163329fedb9cc787e724e4de4128dcea56e42b6041643122",
+    "id": "soc-playbook-54fb1bcde00e0dc8"
+  },
+  {
+    "document_id": "soc-playbook",
+    "source": "Project",
+    "title": "Autonomous SOC defensive investigation playbooks",
+    "url": null,
+    "revision": "1.0",
+    "publication_date": null,
+    "section": "Ransomware and mass encryption",
+    "text": "Correlate bulk file encryption, unexpected extension changes, unreadable documents and ransom notices with the writing process. Check approved encryption jobs and backup status. Encrypted storage alone is insufficient evidence.",
+    "content_hash": "9ff370975b7b68be9c28c78c2fbae7ed3c940cf158a2a223e4cf32d3d84cee83",
+    "id": "soc-playbook-628b1484687fb4ea"
+  },
+  {
+    "document_id": "soc-playbook",
+    "source": "Project",
+    "title": "Autonomous SOC defensive investigation playbooks",
+    "url": null,
+    "revision": "1.0",
+    "publication_date": null,
+    "section": "Suspicious administrative changes",
+    "text": "Review privileged configuration changes against change-management tickets, the modifying identity and the approved maintenance window. Determine whether the action exceeded its authorization.",
+    "content_hash": "d7a1144902117b9967e2fca3e9b1370fc44cf1f03cadcc84b9ed6eaa5d59b638",
+    "id": "soc-playbook-65e546a32ec60713"
+  },
+  {
+    "document_id": "soc-playbook",
+    "source": "Project",
+    "title": "Autonomous SOC defensive investigation playbooks",
+    "url": null,
+    "revision": "1.0",
+    "publication_date": null,
+    "section": "Persistence and recurring tasks",
+    "text": "Compare new scheduled tasks, startup entries and services against the approved baseline. Review the creating account, registration timestamp and recurrence after sign-in or restart.",
+    "content_hash": "9bcea635ac574f5fcc145eb616e457bed0a6b5042ca1ac7167a68af6fb7edffe",
+    "id": "soc-playbook-787882c9d94b6bec"
+  },
+  {
+    "document_id": "soc-playbook",
+    "source": "Project",
+    "title": "Autonomous SOC defensive investigation playbooks",
+    "url": null,
+    "revision": "1.0",
+    "publication_date": null,
+    "section": "Unexpected PowerShell execution",
+    "text": "Review the PowerShell process ancestry, script-block logs, script signer and change ticket. Distinguish an approved administration script from unexplained shell activity; preserve the submitted command as untrusted evidence.",
+    "content_hash": "a57ddb9a73f33119940c2fa148b67aae39b187f201b9a265f65d758c4bb750ab",
+    "id": "soc-playbook-84711bc8129e04f1"
+  },
+  {
+    "document_id": "soc-playbook",
+    "source": "Project",
+    "title": "Autonomous SOC defensive investigation playbooks",
+    "url": null,
+    "revision": "1.0",
+    "publication_date": null,
+    "section": "Malware and endpoint detections",
+    "text": "Correlate antivirus or endpoint protection detections with the reported file hash, quarantine event and process tree. Verify the alert with endpoint telemetry before drawing a conclusion.",
+    "content_hash": "d2704ba4361ed276aaa4b843b3a33a5693297c20f4fb542396d87db4174f1123",
+    "id": "soc-playbook-973db8dff2ea4965"
+  },
+  {
+    "document_id": "soc-playbook",
+    "source": "Project",
+    "title": "Autonomous SOC defensive investigation playbooks",
+    "url": null,
+    "revision": "1.0",
+    "publication_date": null,
+    "section": "Privilege escalation and group membership",
+    "text": "Check privileged group additions, administrator role grants, account membership history and authorizing tickets. Establish whether the beneficiary requested or approved the access.",
+    "content_hash": "7dfb9de5ec8784a55a941358a45130b7440a51809c9ceda638ae1f6e70aaed90",
+    "id": "soc-playbook-c5762159a6bccf04"
+  },
+  {
+    "document_id": "soc-playbook",
+    "source": "Project",
+    "title": "Autonomous SOC defensive investigation playbooks",
+    "url": null,
+    "revision": "1.0",
+    "publication_date": null,
+    "section": "Potential data exfiltration",
+    "text": "Review unusually large outbound transfers, external destination ownership, file sensitivity and egress logs. Check whether an authorized export or backup explains the volume before attributing data theft.",
+    "content_hash": "057a3b33d1ebb4c9591b82d7cd9c0f06e9e54a1c3809d8a5dcc9454fefc14e83",
+    "id": "soc-playbook-f1e49d90e7941039"
+  }
+]

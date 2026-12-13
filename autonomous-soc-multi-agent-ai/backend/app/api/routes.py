@@ -1,4 +1,7 @@
 import json
+from typing import Literal
+from pydantic import BaseModel, Field
+from app.knowledge import retrieval as knowledge
 import hashlib
 import logging
 
@@ -154,6 +157,7 @@ def _investigate_alert(
         investigation_id=result.investigation_id,
         orchestration_engine=result.orchestration_engine,
         graph_path=json.dumps(result.graph_path),
+        retrieval_snapshot=json.dumps(result.retrieval),
         execution_trace=json.dumps(result.execution_trace),
         human_review_required=result.human_review_required,
         risk_rationale=result.risk_rationale,
@@ -179,6 +183,7 @@ def _investigate_alert(
         investigation_id=result.investigation_id,
         orchestration_engine=result.orchestration_engine,
         graph_path=result.graph_path,
+        retrieval=result.retrieval,
         execution_trace=result.execution_trace,
         human_review_required=result.human_review_required,
         risk_rationale=result.risk_rationale,
@@ -247,6 +252,7 @@ def _latest_investigation(
         investigation_id=incident.investigation_id,
         orchestration_engine=incident.orchestration_engine,
         graph_path=graph_path,
+        retrieval=json.loads(incident.retrieval_snapshot) if incident.retrieval_snapshot else None,
         execution_trace=execution_trace,
         human_review_required=incident.human_review_required,
         risk_rationale=incident.risk_rationale,
@@ -263,8 +269,37 @@ def health():
 
 
 @router.get("/slm/status")
-def slm_status():
-    return triage_service.status()
+def slm_status(db: Session = Depends(get_db)):
+    status = triage_service.status()
+    status["persisted_success"] = db.scalar(
+        select(Alert.id).where(
+            Alert.triage_classifier == "slm",
+            Alert.triage_model_id == status["model_id"],
+            Alert.triage_model_revision == status["model_revision"],
+            Alert.triage_inference_mode == "cpu_onnx",
+            Alert.triage_inference_status == "success",
+        ).limit(1)
+    ) is not None
+    return status
+
+
+def has_persisted_graph(db):
+    statement = select(Incident.execution_trace).where(
+        Incident.orchestration_engine == "langgraph",
+        Incident.investigation_id.is_not(None),
+        Incident.execution_trace.contains('"node_name"'),
+    ).order_by(Incident.id.desc())
+    for raw in db.scalars(statement.execution_options(yield_per=10)):
+        try:
+            trace = json.loads(raw)
+            if isinstance(trace, list) and any(
+                isinstance(node, dict) and node.get("node_name") and node.get("status") == "completed"
+                for node in trace
+            ):
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
 
 
 @router.get("/ai/status")
@@ -276,6 +311,7 @@ def ai_status(db: Session = Depends(get_db)):
     )
     return {
         **configuration,
+        "persisted_langgraph": has_persisted_graph(db),
         "last_inference_status": (
             latest.inference_status
             if latest and latest.inference_status
@@ -547,6 +583,7 @@ def get_investigation(
         investigation_id=incident.investigation_id,
         orchestration_engine=incident.orchestration_engine,
         graph_path=graph_path,
+        retrieval=json.loads(incident.retrieval_snapshot) if incident.retrieval_snapshot else None,
         execution_trace=execution_trace,
         human_review_required=incident.human_review_required,
         risk_rationale=incident.risk_rationale,
@@ -617,3 +654,19 @@ def dashboard_stats(
 
         "alerts_requiring_review": alerts_requiring_review,
     }
+
+
+class KnowledgeSearch(BaseModel):
+    query: str = Field(min_length=1, max_length=2048, pattern=r"\S")
+    k: int = Field(default=3, ge=1, le=5)
+    source: Literal["MITRE","CISA","NIST","Project"] | None = None
+
+
+@router.get("/knowledge")
+def knowledge_status():
+    return knowledge.status()
+
+
+@router.post("/knowledge/search")
+def knowledge_search(payload: KnowledgeSearch):
+    return knowledge.search(payload.query, payload.k, payload.source)
