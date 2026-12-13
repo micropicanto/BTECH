@@ -27,7 +27,7 @@ STOP = set("the a an is was were to and it our with of or for in a on from this 
 
 
 def backend():
-    return os.getenv("SOC_VECTOR_BACKEND", "pgvector" if os.getenv("VERCEL_ENV")=="preview" else "disabled")
+    return os.getenv("SOC_VECTOR_BACKEND", "pgvector" if os.getenv("VERCEL_ENV") in {"preview", "production"} else "disabled")
 
 
 def validate(row):
@@ -120,19 +120,38 @@ def lexical_scores(query):
     return scores
 
 
+@lru_cache(maxsize=1)
+def heading_index():
+    import numpy as np
+    revision, rows = corpus()
+    index = json.loads(MANIFEST.with_name("heading_vectors.json").read_bytes())
+    keys = tuple(rows)
+    if index["revision"] != revision or set(index["vectors"]) != set(keys):
+        raise ValueError("Heading index does not match passage revision")
+    matrix = np.asarray([index["vectors"][key] for key in keys], dtype=np.float32)
+    if matrix.shape != (len(keys), 384) or not np.isfinite(matrix).all():
+        raise ValueError("Invalid heading vectors")
+    return keys, matrix
+
+
 def candidates(query,source=None):
     revision,rows=corpus()
+    db=store(backend(),revision)
+    vector=encoder.encode(query)
     if backend()=="pgvector":
-        records=store("pgvector",revision).scored_inventory(encoder.encode(query))
+        records=db.scored_inventory(vector)
         saved={key:stamp for key,stamp,_ in records}
         if set(saved)!=set(rows):
             raise LookupError("Corpus incomplete")
         ranked=[(key,score) for key,_,score in records if not source or rows[key]["source"]==source]
     else:
         db,saved=inventory()
-        ranked=db.rank(encoder.encode(query),len(rows),source)
+        ranked=db.rank(vector,len(rows),source)
     lex=lexical_scores(query)
-    return [dict(**rows[key],ingested_at=saved[key],similarity=float(sim),lexical_score=lex[key]) for key,sim in ranked]
+    keys, matrix = heading_index()
+    headings = dict(zip(keys, matrix @ vector))
+    return [dict(**rows[key],ingested_at=saved[key],similarity=float(sim),lexical_score=lex[key],
+                 heading_similarity=float(headings[key])) for key,sim in ranked]
 
 
 # Related playbooks and definitions provide ranking context only. Incident
@@ -152,7 +171,10 @@ def select(rows,k,weight,minimum,passage_floor=None):
     selected=[]
     seen=set()
     for row in rows:
-        row["rank_score"]=(1-weight)*row["similarity"]+weight*row["lexical_score"]
+        body = row["similarity"]
+        heading = row.get("heading_similarity", body)
+        semantic = (1-HEADING_WEIGHT)*body + HEADING_WEIGHT*heading
+        row["rank_score"]=(1-weight)*semantic+weight*row["lexical_score"]
     if max((row["rank_score"] for row in rows), default=0)<minimum:
         return []
     by_topic={row.get("technique") or row["section"]:row for row in rows}
@@ -161,7 +183,7 @@ def select(rows,k,weight,minimum,passage_floor=None):
         if group:
             peak=max(row["rank_score"] for row in group)
             for row in group:
-                row["rank_score"] += .25 * (peak-row["rank_score"])
+                row["rank_score"] += TOPIC_WEIGHT * (peak-row["rank_score"])
     ranked=sorted(rows,key=lambda r:(-r["rank_score"],r["id"]))
     floor=minimum if passage_floor is None else passage_floor
     for row in ranked:
@@ -206,3 +228,5 @@ def search(query,k=3,source=None):
 WEIGHT=0.20
 MIN_SCORE=0.27
 PASSAGE_FLOOR=0.16
+HEADING_WEIGHT=0.25
+TOPIC_WEIGHT=0.625

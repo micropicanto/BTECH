@@ -85,7 +85,7 @@ def store(backend, revision):
     if backend == "chroma":
         return ChromaStore(revision, os.environ["SOC_CHROMA_PATH"])
     if backend == "pgvector":
-        if os.getenv("VERCEL_ENV") == "preview":
+        if os.getenv("VERCEL_ENV") in {"preview", "production"}:
             from app.db.database import database_url
             return PostgresStore(revision, database_url.replace("postgresql+psycopg://","postgresql://",1))
         return PostgresStore(revision, os.environ["SOC_VECTOR_DSN"])

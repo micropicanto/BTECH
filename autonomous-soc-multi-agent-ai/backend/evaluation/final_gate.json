@@ -1,0 +1,37 @@
+{
+  "development": {
+    "relevant": 10,
+    "unrelated": 10,
+    "recall_at_3": 1.0,
+    "hit_at_3": 1,
+    "mrr_at_3": 1.0,
+    "rejection": 1,
+    "statuses": {
+      "success": 10,
+      "no_match": 10
+    },
+    "citations_checked": 29,
+    "invalid_citations": 0
+  },
+  "heldout": {
+    "relevant": 20,
+    "unrelated": 12,
+    "recall_at_3": 0.875,
+    "hit_at_3": 0.9,
+    "mrr_at_3": 0.875,
+    "rejection": 0.9166666666666666,
+    "statuses": {
+      "success": 19,
+      "no_match": 13
+    },
+    "citations_checked": 55,
+    "invalid_citations": 0
+  },
+  "parameters": {
+    "lexical_weight": 0.2,
+    "minimum": 0.27,
+    "passage_floor": 0.16,
+    "heading_weight": 0.25,
+    "topic_weight": 0.625
+  }
+}
