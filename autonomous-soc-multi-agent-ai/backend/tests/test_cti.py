@@ -59,3 +59,9 @@ def test_shared_cache_quota_and_expiry(tmp_path,monkeypatch):
 def test_assessment_separates_ransomware_evidence_from_transfer_triage():
     result=assessment("Many files were encrypted and a ransom note appeared.",None,"Review transfer logs")
     assert "encryption" in result["recommendation"] and "transfer" not in result["recommendation"]
+
+
+@pytest.mark.parametrize("length,kind",[(32,"MD5"),(40,"SHA1"),(64,"SHA256")])
+def test_hash_at_end_of_sentence(length,kind):
+    value = "a"*length
+    assert extract(f"Recorded file hash {value}.") == [(kind,value,True)]
