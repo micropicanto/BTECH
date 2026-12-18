@@ -61,3 +61,6 @@ export const getAlertInvestigation = (alertId) =>
 
 export const getKnowledge = () => apiRequest("/knowledge");
 export const searchKnowledge = query => apiRequest("/knowledge/search", { method: "POST", body: JSON.stringify({query}) });
+
+export const getCtiStatus = () => apiRequest("/cti/status");
+export const getCti = filters => apiRequest("/cti?" + new URLSearchParams(filters));

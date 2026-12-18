@@ -135,6 +135,8 @@ class InvestigationRead(BaseModel):
 
     graph_path: list[str] = Field(default_factory=list)
 
+    cti: list[dict] = Field(default_factory=list)
+    assessment: dict | None = None
     retrieval: dict | None = None
 
     execution_trace: list[AgentExecutionTraceRead] = Field(
@@ -180,6 +182,8 @@ class IncidentRead(BaseModel):
 
     graph_path: list[str] = Field(default_factory=list)
 
+    cti: list[dict] = Field(default_factory=list)
+    assessment: dict | None = None
     retrieval: dict | None = None
 
     execution_trace: list[AgentExecutionTraceRead] = Field(

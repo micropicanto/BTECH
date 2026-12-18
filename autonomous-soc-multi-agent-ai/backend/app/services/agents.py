@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-import ipaddress
 import re
 from uuid import uuid4
 
@@ -45,6 +44,7 @@ class InvestigationResult:
     orchestration_engine: str
     graph_path: list[str]
     retrieval: dict | None
+    cti: list[dict]
     execution_trace: list[dict]
     human_review_required: bool
     risk_rationale: str
@@ -107,34 +107,8 @@ class ThreatIntelligenceAgent:
     name = "Threat Intelligence Agent"
 
     def run(self, message):
-        ipv4_matches = re.findall(
-            r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])",
-            message,
-        )
-        valid_ips = []
-        for candidate in ipv4_matches:
-            try:
-                valid_ips.append(str(ipaddress.ip_address(candidate)))
-            except ValueError:
-                continue
-
-        evidence = []
-        if valid_ips:
-            evidence.append(
-                "Extracted IP indicators from the submitted text: "
-                + ", ".join(dict.fromkeys(valid_ips))
-            )
-        evidence.append(
-            "Coverage limitation: external CTI provider is not configured."
-        )
-        return AgentFinding(
-            agent=self.name,
-            finding=(
-                "Local indicator extraction completed; "
-                "no external provider is configured."
-            ),
-            evidence=evidence
-        )
+        from app.services.cti import enrich
+        return enrich(message)
 
 
 class InvestigationAgent:
@@ -220,7 +194,7 @@ class RiskAssessmentAgent:
             level = "MEDIUM"
             rationale = (
                 "The alert contains review-worthy indicators, but no "
-                "independent telemetry or external intelligence is available."
+                "independent endpoint evidence establishes the outcome."
             )
         else:
             level = "LOW"
@@ -234,8 +208,7 @@ class RiskAssessmentAgent:
             finding=f"Assigned an advisory {level} investigation risk.",
             evidence=[
                 f"Investigation risk: {level}. {rationale}",
-                "Final verdict requires analyst review because this phase has "
-                "no external CTI or cross-event corroboration.",
+                "Final verdict requires analyst review and independent telemetry.",
             ],
         )
         return RiskAssessment(
@@ -457,6 +430,7 @@ class Orchestrator:
             orchestration_engine="langgraph",
             graph_path=state["graph_path"],
             execution_trace=trace,
+            cti=state.get("cti", []),
             retrieval=state.get("retrieval", {"status":"skipped","reason":"Retrieval disabled or route skipped","passages":[]}),
             human_review_required=state["human_review_required"],
             risk_rationale=state["risk_rationale"],

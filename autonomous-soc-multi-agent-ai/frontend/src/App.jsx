@@ -1,3 +1,4 @@
+import ThreatIntelligencePage from "./components/ThreatIntelligence";
 import { KnowledgeBasePage } from "./components/Knowledge";
 import { initialMetrics, nextMetrics } from "./utils/dashboard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -5,6 +6,7 @@ import {
   createAlert,
   getAiStatus,
   getKnowledge,
+  getCtiStatus,
   getAlertInvestigation,
   getAlerts,
   getSlmStatus,
@@ -21,7 +23,6 @@ import {
   InvestigationsPage,
   ReportsPage,
   SettingsPage,
-  ThreatIntelligencePage,
 } from "./components/SystemPages";
 import {
   PageHeader,
@@ -77,6 +78,7 @@ export default function App() {
   const refreshSequence = useRef(0);
   const [alerts, setAlerts] = useState([]);
   const [aiStatus, setAiStatus] = useState(null);
+  const [ctiStatus,setCtiStatus] = useState(null);
   const [knowledge, setKnowledge] = useState(null);
   const [slmStatus, setSlmStatus] = useState(null);
   const [alertsLoaded, setAlertsLoaded] = useState(false);
@@ -125,8 +127,9 @@ export default function App() {
       getAiStatus(),
       getSlmStatus(),
       getKnowledge(),
+      getCtiStatus(),
     ]);
-    const [statsResult, alertsResult, aiResult, slmResult, knowledgeResult] = results;
+    const [statsResult, alertsResult, aiResult, slmResult, knowledgeResult, ctiResult] = results;
     if (sequence !== refreshSequence.current) return false;
     setMetrics(previous => nextMetrics(previous, statsResult.value, alertsResult.value));
     setAlertsStale(alertsResult.status === "rejected");
@@ -136,6 +139,7 @@ export default function App() {
       setAlertsLoaded(true);
     }
     setAiStatus(aiResult.value ?? null);
+    setCtiStatus(ctiResult.value ?? null);
     setKnowledge(knowledgeResult.value ?? { state: "unknown" });
     setSlmStatus(slmResult.value ?? null);
 
@@ -410,7 +414,7 @@ export default function App() {
         pageContent = <InvestigationsPage alerts={alerts} onOpen={openAlert} />;
         break;
       case "threat-intelligence":
-        pageContent = <ThreatIntelligencePage alerts={alerts} />;
+        pageContent = <ThreatIntelligencePage />;
         break;
       case "knowledge-base":
         pageContent = <KnowledgeBasePage index={knowledge} />;
@@ -428,7 +432,7 @@ export default function App() {
         break;
       case "integrations":
         pageContent = (
-          <IntegrationsPage
+          <IntegrationsPage ctiStatus={ctiStatus}
             knowledge={knowledge}
             slmStatus={slmStatus}
             aiStatus={aiStatus}

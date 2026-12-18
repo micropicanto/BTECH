@@ -146,7 +146,7 @@ export default function InvestigationWorkspace({
             <ShieldAlert size={18} />
           </div>
           <div>
-            <h2>{alert.alert_type || "Security alert"}</h2>
+            <h2>{alert.alert_type || "Security alert"}</h2><span className="table-secondary">Initial triage classification</span>
             <p className="workspace-subtitle">
               <span className="mono">#{alert.id}</span>
               <span>{alert.source || "Unknown source"}</span>
@@ -203,8 +203,9 @@ export default function InvestigationWorkspace({
                   </div>
                 </div>
                 <div className="recommendation-block">
+                  {result.assessment && <><h3>Investigation assessment</h3><p>{result.assessment.summary}</p><small>{result.assessment.basis}</small></>}
                   <h3>Investigation recommendation</h3>
-                  <p>{result.recommendation}</p>
+                  <p>{result.assessment?.recommendation || result.recommendation}</p>
                   <p className="advisory-note">Advisory only. No endpoint or account action was executed.</p>
                 </div>
                 {result.risk_rationale && (

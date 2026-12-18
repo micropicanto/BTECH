@@ -74,6 +74,7 @@ class InvestigationState(TypedDict, total=False):
     manual_override: bool
     investigation_routed: bool
     retrieval: dict
+    cti: list[dict]
     observed_indicators: list[str]
     log_findings: list[dict[str, Any]]
     threat_intelligence_findings: list[dict[str, Any]]
@@ -277,15 +278,18 @@ def build_investigation_graph(orchestrator):
 
     def threat_intelligence(state: InvestigationState) -> dict[str, Any]:
         def operation():
-            finding = orchestrator.cti.run(state["message"])
-            return {
-                "threat_intelligence_findings": [_finding_dict(finding)],
-                "_trace_status": "unavailable",
-                "_trace_details": (
-                    "Local indicator extraction ran; no external CTI provider "
-                    "is configured."
-                ),
-            }
+            rows = orchestrator.cti.run(state["message"])
+            verified = [r for r in rows if r["status"] in {"reported","no_detections","unknown"}]
+            detail = f"{len(rows)} indicator/provider observations; {len(verified)} provider results."
+            evidence = [
+                f"{r['provider']} · {r['kind']} {r['indicator']} · {r['status']} · {r['detail']}"
+                + (f" · {r['checked_at']}" if r.get("checked_at") else "")
+                for r in rows
+            ]
+            return {"cti":rows, "threat_intelligence_findings":[_finding_dict(
+                        AgentFinding("Threat Intelligence Agent",detail,evidence))],
+                    "_trace_status":"completed" if verified else "unavailable" if rows else "skipped",
+                    "_trace_details":detail}
 
         def fallback():
             return {
@@ -404,7 +408,12 @@ def build_investigation_graph(orchestrator):
         def operation():
             retrieval = state.get("retrieval")
             passages = (retrieval or {}).get("passages", [])
-            args = (state["message"], state["source"])
+            findings = [r for r in state.get("cti",[]) if r["status"] in {"reported","no_detections","unknown"}]
+            message = state["message"]
+            if findings:
+                context = [f"{r['provider']} for {r['indicator']}: {r['detail']}" for r in findings[:8]]
+                message += "\nExternal reputation context (historical provider observations, not proof of compromise): " + " | ".join(context)
+            args = (message, state["source"])
             outcome = orchestrator.model.run(*args, passages) if passages else orchestrator.model.run(*args)
             inference = outcome.inference
             analysis = inference.analysis
@@ -489,6 +498,11 @@ def build_investigation_graph(orchestrator):
                 state["priority"],
                 state["observed_indicators"],
             )
+            if any(r["status"]=="reported" for r in state.get("cti",[])):
+                if assessment.level == "LOW":
+                    assessment.level = "MEDIUM"
+                assessment.rationale += " External reports warrant corroboration with local telemetry; reputation alone cannot establish compromise."
+                assessment.finding.evidence.append(assessment.rationale)
             return {
                 "risk_level": assessment.level,
                 "risk_rationale": assessment.rationale,
@@ -586,6 +600,10 @@ def build_investigation_graph(orchestrator):
                 state["alert_type"],
                 state["verdict"],
             )
+            from app.services.assessment import assessment
+            analysis = state.get("ai_analysis")
+            recommendation = assessment(state["message"], analysis.model_dump() if analysis else None,
+                                        recommendation)["recommendation"]
             evidence = list(state["report_evidence"])
             evidence.extend(
                 item for item in finding.evidence if item not in evidence

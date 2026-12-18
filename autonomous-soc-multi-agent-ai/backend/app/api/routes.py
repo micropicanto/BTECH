@@ -35,7 +35,12 @@ from app.services.inference import provider_configuration
 from app.core.config import settings
 
 
+from app.api import cti
+from app.services.cti import record
+from app.services.assessment import assessment
+
 router = APIRouter()
+router.include_router(cti.router)
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +171,8 @@ def _investigate_alert(
     if automatic:
         alert.auto_investigation_status = "completed"
     db.add(incident)
+    db.flush()
+    record(db, incident, result.cti)
     db.commit()
     db.refresh(alert)
     return InvestigationRead(
@@ -183,6 +190,8 @@ def _investigate_alert(
         investigation_id=result.investigation_id,
         orchestration_engine=result.orchestration_engine,
         graph_path=result.graph_path,
+        assessment=assessment(alert.raw_message, result.ai_analysis.model_dump() if result.ai_analysis else None, result.recommendation),
+        cti=result.cti,
         retrieval=result.retrieval,
         execution_trace=result.execution_trace,
         human_review_required=result.human_review_required,
@@ -252,6 +261,8 @@ def _latest_investigation(
         investigation_id=incident.investigation_id,
         orchestration_engine=incident.orchestration_engine,
         graph_path=graph_path,
+        cti=cti.saved(db, incident.id),
+        assessment=assessment(alert.raw_message,json.loads(incident.ai_analysis) if incident.ai_analysis else None,incident.recommendation),
         retrieval=json.loads(incident.retrieval_snapshot) if incident.retrieval_snapshot else None,
         execution_trace=execution_trace,
         human_review_required=incident.human_review_required,
@@ -583,6 +594,8 @@ def get_investigation(
         investigation_id=incident.investigation_id,
         orchestration_engine=incident.orchestration_engine,
         graph_path=graph_path,
+        cti=cti.saved(db, incident.id),
+        assessment=assessment(alert.raw_message,json.loads(incident.ai_analysis) if incident.ai_analysis else None,incident.recommendation),
         retrieval=json.loads(incident.retrieval_snapshot) if incident.retrieval_snapshot else None,
         execution_trace=execution_trace,
         human_review_required=incident.human_review_required,

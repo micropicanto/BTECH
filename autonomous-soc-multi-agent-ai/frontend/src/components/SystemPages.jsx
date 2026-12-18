@@ -120,64 +120,6 @@ export function ReportsPage({ alerts, onOpen, onDownload }) {
   );
 }
 
-function validIpv4(value) {
-  const parts = value.split(".");
-  return parts.length === 4 && parts.every((part) => {
-    const number = Number(part);
-    return part !== "" && number >= 0 && number <= 255 && String(number) === part;
-  });
-}
-
-export function ThreatIntelligencePage({ alerts }) {
-  const indicators = new Map();
-  for (const alert of alerts) {
-    const matches = String(alert.raw_message ?? "").match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g) ?? [];
-    for (const ip of new Set(matches.filter(validIpv4))) {
-      const current = indicators.get(ip) ?? { ip, count: 0, alertIds: [] };
-      current.count += 1;
-      current.alertIds.push(alert.id);
-      indicators.set(ip, current);
-    }
-  }
-  const values = [...indicators.values()].sort((left, right) => right.count - left.count);
-
-  return (
-    <div className="page-stack">
-      <PageHeader
-        title="Threat intelligence"
-        description="Local indicator extraction from stored alert text; no external reputation lookup is configured."
-      />
-      <div className="capability-note">
-        <Globe2 size={16} aria-hidden="true" />
-        <p>IP strings below are extracted from alert text only. They are not confirmed indicators of compromise and have not been checked against a threat-intelligence source.</p>
-      </div>
-      <div className="data-section indicator-section">
-        <div className="section-heading">
-          <div><h3>Extracted IPv4 values</h3><p>Derived from the current alert response</p></div>
-          <StatusTag status="not_implemented">External CTI not implemented</StatusTag>
-        </div>
-        {values.length === 0 ? (
-          <div className="empty-panel">
-            <Globe2 size={18} />
-            <div><strong>No IPv4 addresses found</strong><p>No alert text in the current response contains a valid IPv4 address.</p></div>
-          </div>
-        ) : (
-          <div className="indicator-table">
-            {values.map((indicator) => (
-              <div className="indicator-row" key={indicator.ip}>
-                <code className="mono">{indicator.ip}</code>
-                <span>{indicator.count} alert{indicator.count === 1 ? "" : "s"}</span>
-                <span className="table-secondary">Alerts {indicator.alertIds.map((id) => `#${id}`).join(", ")}</span>
-                <StatusTag compact status="unverified">Not reputation-checked</StatusTag>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export function AgentActivityPage({ investigations, loading }) {
   return (
     <div className="page-stack">
@@ -227,6 +169,7 @@ function IntegrationRow({ name, status, detail, source }) {
 
 export function IntegrationsPage({
   knowledge,
+  ctiStatus,
   slmStatus,
   aiStatus,
   dataHealthy,
@@ -279,12 +222,14 @@ export function IntegrationsPage({
             : `Index status: ${knowledge?.state ?? "checking"}.`}
           source="GET /api/knowledge"
         />
-        <IntegrationRow
-          name="External threat intelligence"
-          status="not_implemented"
-          detail="No external provider is queried; only local IP extraction is available."
-          source="Not implemented"
-        />
+        {["AbuseIPDB","VirusTotal"].map(provider => {
+          const info = ctiStatus?.providers?.find(row => row.provider === provider);
+          return <IntegrationRow key={provider} name={provider}
+            status={info?.verified ? "healthy" : info?.configured ? "configured" : "unverified"}
+            detail={!info ? "Status unavailable" : !info.configured ? "Provider key is missing" :
+              info.checked_at ? `Last recorded lookup: ${info.status} · ${formatTime(info.checked_at)}` : "Awaiting a recorded provider lookup"}
+            source="Persisted investigation observations" />;
+        })}
         <IntegrationRow
           name="Event correlation"
           status="not_implemented"
