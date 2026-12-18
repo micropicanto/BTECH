@@ -64,7 +64,9 @@ export function downloadInvestigation(result) {
     ...candidates.map((candidate) => `- ${candidate.category}: ${Number(candidate.score).toFixed(3)}`),
     "",
     `Summary: ${result.summary ?? "Not recorded"}`,
-    `Recommendation: ${result.recommendation ?? "Not recorded"}`,
+    `Investigation assessment: ${result.assessment?.summary ?? "Not recorded"}`,
+    `Assessment basis: ${result.assessment?.basis ?? "Not recorded"}`,
+    `Recommendation: ${result.assessment?.recommendation ?? result.recommendation ?? "Not recorded"}`,
     `Risk rationale: ${result.risk_rationale ?? "Not recorded"}`,
     "",
     "Observed evidence and coverage limitations (not independently verified):",
@@ -102,7 +104,12 @@ export function downloadInvestigation(result) {
     for (const m of r.mappings ?? []) content.push(m.status + ": " + m.technique + " " + m.name + " [" + m.citation_id + "]", m.observation, m.rationale);
     for (const p of r.passages ?? []) content.push("[" + p.citation_id + "] " + p.title + " · " + p.revision + " · " + p.section, p.text, p.url || "Project-owned playbook", "SHA-256 " + p.content_hash);
   }
-  const blob = new Blob([content.join("\n")], { type: "text/plain;charset=utf-8" });
+  const reportText = content.join("\n")
+    .replace(/(https?:\/\/)[^\s/@]+@/gi, "$1[redacted]@")
+    .replace(/(https?:\/\/[^\s?#]+)[?#][^\s]+/gi, "$1?[redacted]")
+    .replace(/(\b(?:password|passwd|authorization|secret|token|(?:api|client)[_-]?(?:key|secret))\b["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:Bearer\s+)?[^\s,;}]+)/gi, "$1[redacted]")
+    .replace(/\b(?:Bearer\s+[\w.~/+-]+=*|gsk_[\w-]+|github_pat_[\w-]+|gh[pousr]_[\w-]+)\b/gi, "[redacted]");
+  const blob = new Blob([reportText], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

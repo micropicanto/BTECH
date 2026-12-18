@@ -643,3 +643,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .knowledge-passage blockquote { border-left: 2px solid var(--border); margin: 10px 0; padding-left: 12px; }
 .knowledge-panel p, .knowledge-passage blockquote { font-size: 13px; line-height: 1.5; }
 .knowledge-panel small { color: var(--text-secondary); font-size: 12px; }
+
+.cti-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.cti-filters label { display: grid; gap: 4px; color: var(--text-secondary); font-size: 12px; }
+.cti-filters input, .cti-filters select { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; }

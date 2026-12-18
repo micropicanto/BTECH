@@ -40,7 +40,7 @@ const pageMeta = {
   overview: ["Overview", "Current alert and investigation posture"],
   alerts: ["Alerts", "Search, filter, and triage persisted alerts"],
   investigations: ["Investigations", "Review saved findings and agent traces"],
-  "threat-intelligence": ["Threat Intelligence", "Local indicators only; no external reputation lookup"],
+  "threat-intelligence": ["Threat Intelligence", "Indicator observations and external reputation"],
   "knowledge-base": ["Knowledge Base", "Versioned sources and semantic retrieval"],
   reports: ["Reports", "Download persisted investigation reports"],
   "agent-activity": ["Agent Activity", "Persisted execution traces; no live run is implied"],
