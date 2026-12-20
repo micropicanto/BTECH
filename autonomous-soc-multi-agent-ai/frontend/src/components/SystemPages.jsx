@@ -232,9 +232,9 @@ export function IntegrationsPage({
         })}
         <IntegrationRow
           name="Event correlation"
-          status="not_implemented"
-          detail="Related alerts are not queried or correlated."
-          source="Not implemented"
+          status={aiStatus?.persisted_correlation ? "healthy" : "unverified"}
+          detail={aiStatus?.persisted_correlation ? "Saved investigation contains a completed event comparison." : "Awaiting a recorded event comparison."}
+          source="Investigation records"
         />
       </section>
       <p className="safe-config-note">

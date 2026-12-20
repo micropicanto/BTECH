@@ -44,6 +44,7 @@ class InvestigationResult:
     orchestration_engine: str
     graph_path: list[str]
     retrieval: dict | None
+    correlation: dict
     cti: list[dict]
     execution_trace: list[dict]
     human_review_required: bool
@@ -430,6 +431,7 @@ class Orchestrator:
             orchestration_engine="langgraph",
             graph_path=state["graph_path"],
             execution_trace=trace,
+            correlation=state.get("correlation",{}),
             cti=state.get("cti", []),
             retrieval=state.get("retrieval", {"status":"skipped","reason":"Retrieval disabled or route skipped","passages":[]}),
             human_review_required=state["human_review_required"],

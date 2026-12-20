@@ -64,3 +64,5 @@ export const searchKnowledge = query => apiRequest("/knowledge/search", { method
 
 export const getCtiStatus = () => apiRequest("/cti/status");
 export const getCti = filters => apiRequest("/cti?" + new URLSearchParams(filters));
+
+export const getIncidents = (offset,id) => apiRequest("/incidents?" + new URLSearchParams({offset,case_id:id || ""}));

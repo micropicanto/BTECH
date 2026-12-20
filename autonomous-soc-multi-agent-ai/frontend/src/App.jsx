@@ -1,3 +1,4 @@
+import Incidents from "./components/Incidents";
 import ThreatIntelligencePage from "./components/ThreatIntelligence";
 import { KnowledgeBasePage } from "./components/Knowledge";
 import { initialMetrics, nextMetrics } from "./utils/dashboard";
@@ -35,6 +36,7 @@ import { downloadInvestigation } from "./utils/report";
 const knownPages = new Set([
   "overview",
   "alerts",
+  "incidents",
   "investigations",
   "threat-intelligence",
   "knowledge-base",
@@ -409,6 +411,9 @@ export default function App() {
             )}
           </div>
         );
+        break;
+      case "incidents":
+        pageContent = <Incidents key={window.location.hash} />;
         break;
       case "investigations":
         pageContent = <InvestigationsPage alerts={alerts} onOpen={openAlert} />;
