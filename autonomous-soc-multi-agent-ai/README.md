@@ -1,21 +1,422 @@
+
 # SLM-Triaged Multi-Agent AI for Autonomous SOC Incident Investigation
 
-An explainable security operations center project. The FastAPI backend performs CPU ONNX SLM triage on incoming alerts, persists alerts and investigations, and runs a separate multi-agent investigation workflow. The React dashboard provides alert ingestion, triage visibility, dashboard statistics, and investigation results.
+![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?style=flat-square&logo=react)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-Multi--Agent-green?style=flat-square)
+![ONNX](https://img.shields.io/badge/ONNX-Runtime-blue?style=flat-square)
+![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black?style=flat-square&logo=vercel)
 
-## Run locally
+## Overview
 
-### Backend
+An AI-powered Security Operations Center (SOC) investigation platform designed to assist security analysts in identifying, investigating, correlating, and assessing cybersecurity incidents.
+
+The system combines a lightweight Small Language Model (SLM), LangGraph-based multi-agent orchestration, Large Language Model (LLM) reasoning, Retrieval-Augmented Generation (RAG), external threat intelligence, and explainable event correlation.
+
+Instead of relying entirely on expensive language model inference or manual investigation, the platform uses a separate CPU-based SLM to classify and prioritize incoming security alerts before routing them through an evidence-driven investigation workflow.
+
+The system provides advisory recommendations and maintains human oversight for security decisions.
+
+## Live Deployment
+
+- **Dashboard:** [Autonomous SOC](https://autonomous-soc-multi-agent-ai.vercel.app/)
+- **API Documentation:** [FastAPI Swagger UI](https://autonomous-soc-multi-agent-ai.vercel.app/api/docs)
+
+## Key Features
+
+- CPU-based Small Language Model for alert classification.
+- Intelligent alert filtering and investigation routing.
+- LangGraph-based multi-agent investigation.
+- Groq-powered GPT-OSS 20B reasoning.
+- Retrieval-Augmented Generation using cybersecurity knowledge.
+- MITRE ATT&CK technique retrieval and evidence-supported mapping.
+- AbuseIPDB and VirusTotal threat intelligence integration.
+- Indicator of Compromise (IOC) extraction.
+- Persistent threat intelligence caching.
+- Explainable event correlation.
+- Multi-alert incident grouping.
+- Chronological incident timelines.
+- Evidence-driven risk assessment.
+- Downloadable investigation reports.
+- Human-in-the-loop decision-making.
+- Persistent PostgreSQL database.
+- Responsive SOC dashboard with dark and light themes.
+- Wazuh webhook integration with live delivery validation pending.
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    A[Security Alerts] --> B[Alert Ingestion]
+    W[Wazuh Webhook] --> B
+    M[Manual Alert Submission] --> B
+
+    B --> C[SLM Triage]
+    C --> D[Alert Classification and Priority]
+    D --> E{Investigation Routing}
+
+    E -->|Filtered from automatic investigation| P[(Persistent Database)]
+    E -->|Investigation requested or routed| F[LangGraph Investigation]
+
+    F --> G[Log Analysis Agent]
+    G --> H[Threat Intelligence Agent]
+    H --> I[Related Event Analysis Agent]
+    I --> J[Investigation Agent]
+    J --> K[Knowledge Retrieval]
+    K --> L[LLM Reasoning when routed]
+    L --> N[Risk Assessment Agent]
+    N --> O[Report Generation Agent]
+    O --> Q[Decision and Response Recommendation]
+
+    H <--> R[AbuseIPDB and VirusTotal]
+    I <--> P
+    K <--> S[(Vector Knowledge Base)]
+
+    Q --> P
+    P --> T[SOC Dashboard]
+    T --> U[Human Analyst Review]
+```
+
+The diagram represents the logical architecture. Conditional investigation routes may skip LLM inference, and unavailable services are explicitly identified in the execution trace.
+
+## Investigation Workflow
+
+| Stage | Component | Responsibility |
+| --- | --- | --- |
+| 1 | Log Analysis Agent | Examines available alert content and security evidence. |
+| 2 | Threat Intelligence Agent | Extracts indicators and retrieves external reputation information. |
+| 3 | Related Event Analysis Agent | Identifies potentially related alerts and incident relationships. |
+| 4 | Investigation Agent | Organizes evidence and determines the investigation route. |
+| 5 | Knowledge Retrieval | Retrieves relevant cybersecurity knowledge and defensive guidance. |
+| 6 | LLM Reasoning Agent | Generates structured analysis, hypotheses, and recommendations. |
+| 7 | Risk Assessment Agent | Evaluates incident risk and uncertainty. |
+| 8 | Report Generation Agent | Produces structured investigation findings and reports. |
+| 9 | Decision and Response Recommendation Engine | Provides advisory response recommendations for analyst review. |
+
+The initial SLM classification and priority are stored separately from the final investigation risk.
+
+## Technology Stack
+
+| Component | Technology |
+| --- | --- |
+| Frontend | React, Vite |
+| Backend | Python, FastAPI |
+| Small Language Model | DeBERTa V3 XSmall Zero-Shot NLI |
+| SLM Inference | ONNX Runtime |
+| Large Language Model | GPT-OSS 20B |
+| Cloud AI Provider | GroqCloud |
+| Optional Local AI Provider | Ollama, Qwen 2.5 3B |
+| Agent Orchestration | LangGraph |
+| Embedding Model | all-MiniLM-L6-v2 |
+| Hosted Vector Database | pgvector |
+| Local Vector Database | ChromaDB |
+| Threat Intelligence | AbuseIPDB, VirusTotal |
+| Security Knowledge | MITRE ATT&CK, CISA, NIST, Defensive Playbooks |
+| Database | Neon PostgreSQL |
+| SIEM Integration | Wazuh |
+| Deployment | Vercel |
+| Version Control | GitHub |
+
+## Small Language Model Triage
+
+The backend uses:
+
+`MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33`
+
+The model performs genuine CPU-based ONNX zero-shot inference before the investigation workflow.
+
+The quantized model and tokenizer are bundled at a pinned Hugging Face revision. SHA-256 checksums are verified before initialization.
+
+Model provenance and licensing information are available in:
+
+`backend/models/deberta-v3-xsmall-zeroshot-v1.1-all-33/MODEL_CARD.md`
+
+The SLM evaluates natural-language descriptions of supported security categories and produces:
+
+- Predicted alert classification.
+- Initial priority.
+- Alternative classifications.
+- Uncalibrated classifier score.
+- Investigation routing decision.
+- Inference status and execution latency.
+
+The classifier score is not a calibrated probability of compromise.
+
+Severity is determined using category policies and independent deterministic security rules.
+
+A regex-based classifier remains available as an explicitly identified fallback and evaluation baseline.
+
+High-risk indicators, uncertain classifications, low-margin results, unknown activity, and SLM failures remain eligible for deeper investigation.
+
+Only sufficiently strong benign classifications without high-risk rule overrides can be filtered from automatic investigation. All alerts remain stored and manually investigable.
+
+## Large Language Model Reasoning
+
+The deeper investigation layer uses GroqCloud with:
+
+`openai/gpt-oss-20b`
+
+The LLM analyzes available evidence, retrieved cybersecurity knowledge, threat intelligence observations, and related security events.
+
+It produces structured findings, possible explanations, missing evidence, uncertainty, and recommended investigation actions.
+
+The LLM is separate from the lightweight SLM triage layer.
+
+Ollama with `qwen2.5:3b` remains an optional local inference provider.
+
+Provider failures, missing credentials, rate limits, invalid model responses, and timeouts preserve the available rule-based investigation findings.
+
+Model output is schema-validated. Alert content is treated as untrusted data, and the model cannot execute response actions.
+
+## LangGraph Multi-Agent Orchestration
+
+The investigation workflow uses the official LangGraph `StateGraph` API.
+
+The original implementation used `langgraph==1.3.1` and has subsequently evolved into a nine-stage investigation workflow.
+
+The graph maintains separation between:
+
+- Submitted security evidence.
+- Deterministic observations.
+- External provider findings.
+- Retrieved knowledge.
+- AI-generated hypotheses.
+- Missing information.
+- Risk assessment.
+- Advisory recommendations.
+
+Investigation traces are persisted with node execution status, elapsed time, selected route, and sanitized failure information.
+
+Supported execution statuses include:
+
+- Completed
+- Skipped
+- Unavailable
+- Failed
+
+The investigation remains synchronous and request-scoped. Durable checkpoint-based execution and automatic resume are not currently implemented.
+
+The original Phase 3 graph export is available in [`docs/investigation-graph.mmd`](docs/investigation-graph.mmd). The architecture above reflects the subsequent development phases.
+
+## Retrieval-Augmented Generation
+
+The platform includes a cybersecurity knowledge retrieval layer that provides relevant background information during investigations.
+
+The embedding model is:
+
+`sentence-transformers/all-MiniLM-L6-v2`
+
+A quantized CPU ONNX implementation generates 384-dimensional embeddings.
+
+The hosted system uses pgvector with Neon PostgreSQL. Local ChromaDB support is retained.
+
+The initial curated knowledge base contains 11 documents and 20 passages covering cybersecurity concepts, defensive investigation playbooks, and selected guidance from MITRE ATT&CK, CISA, and NIST.
+
+Retrieved passages include source references, document provenance, similarity information, and ranking scores.
+
+Investigations preserve the retrieved passages used during analysis, allowing analysts to inspect supporting knowledge.
+
+The retrieval system can abstain when available knowledge is insufficiently relevant.
+
+Retrieved knowledge is background guidance and does not independently establish that an attack occurred.
+
+## MITRE ATT&CK Integration
+
+The knowledge base includes selected MITRE ATT&CK technique definitions.
+
+The investigation workflow retrieves potentially relevant techniques and performs evidence-supported mapping when sufficient information is available.
+
+The system distinguishes retrieved technique definitions from observed attack evidence.
+
+When the evidence does not support a reliable mapping, the investigation explicitly reports insufficient evidence rather than fabricating a technique attribution.
+
+## External Threat Intelligence
+
+The platform integrates two external threat intelligence providers:
+
+### AbuseIPDB
+
+Provides IP reputation information, abuse confidence scores, and historical report counts.
+
+### VirusTotal
+
+Provides reputation observations for supported indicators, including malicious and suspicious detection counts.
+
+The threat intelligence layer supports extraction of relevant indicators such as:
+
+- IPv4 and IPv6 addresses.
+- Domains.
+- URLs.
+- File hashes.
+
+External lookups are subject to provider capabilities, privacy safeguards, and explicit configuration.
+
+Private, reserved, and documentation IP addresses are excluded from external reputation queries.
+
+Domain and URL lookups require explicit allowlisting.
+
+Provider observations are persisted with:
+
+- Indicator and provider identity.
+- Lookup status.
+- Provider findings.
+- Original lookup timestamp.
+- Cache status.
+- Associated alert and investigation.
+
+Persistent caching reduces repeated API requests and preserves historical observations.
+
+A lack of malicious detections does not establish that an indicator or security event is safe. Withheld and unavailable results are not threat verdicts.
+
+## Event Correlation and Incident Management
+
+The event correlation engine identifies potentially related security alerts using available evidence, including:
+
+- Source and destination indicators.
+- Affected hosts.
+- Usernames and account identifiers.
+- File hashes.
+- Compatible security activities.
+- Reliable event timestamps.
+- Configurable correlation windows.
+
+Correlation is deterministic and explainable before LLM reasoning.
+
+Related alerts can be grouped into persistent incidents with associated evidence, risk assessments, and chronological timelines.
+
+Shared IP addresses alone are insufficient to establish a common attack.
+
+The system distinguishes strong, weak, and insufficient relationships and avoids presenting suspected associations as confirmed compromise.
+
+Event occurrence timestamps and ingestion timestamps are stored and displayed separately when available.
+
+### Example Incident
+
+```mermaid
+flowchart TD
+    A[Repeated Failed Logins] --> B[Successful Login]
+    B --> C[Unexpected Privilege Change]
+    C --> D[Suspicious File Transfer]
+
+    A --> E[Event Correlation Engine]
+    B --> E
+    C --> E
+    D --> E
+
+    E --> F[Potential Correlated Incident]
+    F --> G[Evidence-Based Risk Assessment]
+    G --> H[Human Analyst Review]
+```
+
+This example illustrates a possible attack sequence. Correlation establishes a potential relationship, not confirmed causality.
+
+Incident deduplication prevents repeated investigations from unnecessarily creating duplicate incidents.
+
+## Risk Assessment
+
+The risk assessment layer considers:
+
+- Initial SLM priority.
+- Deterministic security indicators.
+- Available alert evidence.
+- Related security events.
+- External threat intelligence.
+- Retrieved cybersecurity knowledge.
+- Investigation findings.
+- Missing evidence and uncertainty.
+
+The initial alert priority and final investigation risk remain separate.
+
+External reputation scores are not treated as conclusive evidence of compromise or safety.
+
+The system provides risk reasoning and human-review requirements instead of automatically executing security actions.
+
+## SOC Dashboard
+
+The React dashboard provides the following workspaces:
+
+| Workspace | Function |
+| --- | --- |
+| Overview | Security metrics and alert activity. |
+| Alerts | Alert ingestion, classification, search, and filtering. |
+| Incidents | Correlated incidents, linked alerts, and timelines. |
+| Investigations | Saved evidence, AI analysis, and investigation findings. |
+| Threat Intelligence | Grouped indicator and provider observations. |
+| Knowledge Base | Cybersecurity knowledge search. |
+| Reports | Downloadable investigation reports. |
+| Agent Activity | Persisted investigation execution traces. |
+| Integrations | Integration configuration and last-observed status. |
+| Settings | Available system configuration and preferences. |
+
+The dashboard separates observed evidence from model-generated hypotheses and supports analyst review of investigation findings.
+
+Integration badges represent last-observed status and are not continuous availability guarantees.
+
+## Repository Structure
+
+```text
+BTECH/
+├── autonomous-soc-multi-agent-ai/
+│   ├── backend/
+│   │   ├── app/
+│   │   ├── models/
+│   │   └── evaluation/
+│   ├── datasets/
+│   ├── docs/
+│   ├── frontend/
+│   ├── wazuh/
+│   ├── .gitignore
+│   └── README.md
+├── .gitignore
+├── DESIGN.md
+├── PRODUCT.md
+└── vercel.json
+```
+
+## Local Installation
+
+### Prerequisites
+
+- Python
+- Node.js and npm
+- Git
+- A supported database configuration
+- Optional GroqCloud API key
+- Optional AbuseIPDB and VirusTotal API keys
+
+### Clone the Repository
+
+```bash
+git clone https://github.com/micropicanto/BTECH.git
+cd BTECH/autonomous-soc-multi-agent-ai
+```
+
+### Backend Setup
+
+Windows PowerShell:
 
 ```powershell
 cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+Configure the backend environment variables before starting the application.
+
+```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-API documentation is available at <http://127.0.0.1:8000/api/docs>.
+API documentation:
 
-### Frontend
+http://127.0.0.1:8000/api/docs
 
-In a second terminal:
+### Frontend Setup
+
+Open a second terminal from the project directory:
 
 ```powershell
 cd frontend
@@ -23,97 +424,307 @@ npm install
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>. Vite proxies `/api` requests to the backend on port 8000.
+Open:
 
-## Phase 1: deeper investigation
+http://127.0.0.1:5173
 
-1. Select **New alert**, enter a source and raw security message, then submit it.
-2. The alert is persisted and triaged by the separate CPU SLM.
-3. Review the predicted category, risk severity, uncalibrated classifier score, alternatives, and routing reason.
-4. Select **Investigate** to run the LangGraph investigation workflow and, when configured, add Groq GPT-OSS 20B structured analysis.
+Vite proxies `/api` requests to the local backend on port 8000.
 
-The cloud investigation model is separate from the lightweight SLM triage layer. GroqCloud's free tier uses `openai/gpt-oss-20b` by default; Ollama with `qwen2.5:3b` remains an optional local provider. AI failures, missing credentials, rate limits, invalid model output, and timeouts preserve the rule-based investigation. Alert content is treated as untrusted data, credentials and email addresses are redacted before inference, model output is schema-validated, and the model has no tools or ability to perform response actions.
+## Environment Configuration
 
-## Phase 2: SLM triage and intelligent filtering
+Configure the following backend environment variables as required.
 
-The backend runs `MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33` as genuine CPU ONNX zero-shot inference before the investigation workflow. Its quantized model and tokenizer are bundled at a pinned Hugging Face revision, and their SHA-256 digests are checked before model initialization. The license and provenance are recorded in `backend/models/deberta-v3-xsmall-zeroshot-v1.1-all-33/MODEL_CARD.md`. It uses ONNX Runtime, NumPy, and the Hugging Face `tokenizers` runtime; PyTorch and GPU packages are not installed.
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL database connection string. |
+| `AI_PROVIDER` | Selects `groq`, `ollama`, or `none`. |
+| `AI_MODEL` | Configures the investigation model. |
+| `GROQ_API_KEY` | GroqCloud API credential. |
+| `AI_TIMEOUT_SECONDS` | Bounded AI request timeout. |
+| `ABUSEIPDB_API_KEY` | AbuseIPDB API credential. |
+| `VIRUSTOTAL_API_KEY` | VirusTotal API credential. |
+| `CTI_PUBLIC_DOMAINS` | Explicitly allowed domain lookups. |
+| `CTI_PUBLIC_URLS` | Explicitly allowed URL lookups. |
+| `WAZUH_WEBHOOK_TOKEN` | Private webhook authentication token. |
+| `SLM_ENABLED` | Enables CPU ONNX SLM inference. |
+| `SLM_MODEL_DIR` | Optional bundled model directory override. |
+| `OLLAMA_ENABLED` | Enables optional local Ollama inference. |
+| `OLLAMA_MODEL` | Configures the optional Ollama model. |
 
-The NLI entailment logit ranks natural-language descriptions of the supported categories. The resulting score is not a calibrated probability. Category semantics and risk severity are separate: severity comes from the category policy and independent deterministic security rules, not from the score alone. A regex-based classifier remains available as an explicitly identified fallback and comparison baseline.
+Recommended cloud AI configuration:
 
-High/critical deterministic indicators, low-margin or low-score classifications, unknown activity, and SLM failures remain eligible for Groq investigation. Only a sufficiently strong, separated benign result with no high/critical rule override is filtered from *automatic* investigation. The alert is still persisted, visible, and manually investigable. Manual alerts are never automatically sent to Groq; Wazuh alerts retain synchronous automatic investigation for routed events. Wazuh event IDs are persisted for duplicate-delivery protection. No untracked background task is used.
+```env
+AI_PROVIDER=groq
+AI_MODEL=openai/gpt-oss-20b
+AI_TIMEOUT_SECONDS=12
+SLM_ENABLED=true
+```
 
-The dashboard and downloaded reports identify the classifier, pinned model revision, mode, inference status and latency, uncalibrated score, alternatives, severity, and investigation route. `/api/slm/status` reports model configuration and the serving instance's load/checksum state.
+Consult the current backend configuration and `.env.example` for additional settings.
 
-### SLM configuration
+Never commit actual API keys, database credentials, webhook tokens, or `.env` files to GitHub.
 
-- `SLM_ENABLED=true` enables the bundled model; disable it to use the regex fallback.
-- `SLM_TIMEOUT_SECONDS=20` bounds ONNX execution (1–60 seconds).
-- `SLM_MAX_SEQUENCE_LENGTH=256` bounds each premise/hypothesis pair (64–512).
-- `SLM_BENIGN_SCORE_THRESHOLD=0.72` and `SLM_BENIGN_MARGIN_THRESHOLD=0.25` control the conservative benign filter.
-- `SLM_UNCERTAINTY_SCORE_THRESHOLD=0.20` and `SLM_UNCERTAINTY_MARGIN_THRESHOLD=0.05` route weak or close classifications for investigation.
-- `SLM_MODEL_DIR` optionally overrides the bundled artifact directory; its pinned file checksums are still enforced.
+### SLM Configuration
 
-The threshold evaluation uses `backend/evaluation/synthetic_alerts.json`: the `validation` split is used only for threshold selection and the `final_test` split is held out for reported metrics. Run it from `backend` after installing the pinned requirements:
+```env
+SLM_ENABLED=true
+SLM_TIMEOUT_SECONDS=20
+SLM_MAX_SEQUENCE_LENGTH=256
+SLM_BENIGN_SCORE_THRESHOLD=0.72
+SLM_BENIGN_MARGIN_THRESHOLD=0.25
+SLM_UNCERTAINTY_SCORE_THRESHOLD=0.20
+SLM_UNCERTAINTY_MARGIN_THRESHOLD=0.05
+```
+
+The thresholds support conservative filtering and investigation routing. They should not be interpreted as calibrated probabilities.
+
+## Running an Investigation
+
+1. Open the SOC dashboard.
+2. Navigate to **Alerts**.
+3. Select **New alert**.
+4. Enter the alert source and security message.
+5. Submit the alert for SLM classification.
+6. Review the classification and initial priority.
+7. Select **Investigate** to execute the investigation workflow.
+8. Review the available evidence, threat intelligence, retrieved knowledge, and AI reasoning.
+9. Examine related incidents and final risk.
+10. Download the investigation report.
+
+Manual alerts require an explicit investigation action.
+
+The Wazuh integration supports automatic investigation for routed alerts according to the existing triage policy.
+
+## Wazuh Integration
+
+The backend exposes the following webhook endpoint:
+
+```text
+POST /api/integrations/wazuh/webhook
+```
+
+Configure Wazuh to send alerts to:
+
+```text
+https://autonomous-soc-multi-agent-ai.vercel.app/api/integrations/wazuh/webhook
+```
+
+The webhook uses the private authentication header:
+
+```text
+X-Wazuh-Token
+```
+
+The configured token must match the backend `WAZUH_WEBHOOK_TOKEN`.
+
+Wazuh event identifiers are persisted to support duplicate-delivery protection.
+
+Routed alerts can enter the synchronous investigation workflow, while sufficiently supported benign alerts remain stored and manually investigable.
+
+Refer to [`wazuh/README.md`](wazuh/README.md) for integration instructions.
+
+**Current limitation:** The webhook implementation exists, but genuine Wazuh manager-to-application alert delivery still requires live end-to-end validation.
+
+## Optional Local Ollama Demo
+
+Install Ollama from:
+
+https://ollama.com/download
+
+Download the supported local model:
+
+```bash
+ollama pull qwen2.5:3b
+```
+
+Configure the backend environment:
+
+```env
+AI_PROVIDER=ollama
+OLLAMA_ENABLED=true
+OLLAMA_MODEL=qwen2.5:3b
+```
+
+Restart the backend.
+
+A local Ollama server is not directly reachable from a hosted Vercel backend. Use the local application for local inference unless an appropriately secured reachable provider endpoint is configured.
+
+## Vercel Deployment
+
+The repository-root `vercel.json` deploys the FastAPI backend and React frontend within the same Vercel project.
+
+- `/api/*` requests are routed to the backend.
+- Other application paths are routed to the frontend.
+- The frontend uses same-origin API requests.
+- Neon PostgreSQL provides persistent storage.
+- pgvector provides hosted vector retrieval.
+- Quantized ONNX model artifacts are bundled with the backend.
+
+Vercel uses a temporary filesystem. SQLite is not supported as persistent production storage in this deployment.
+
+Database migrations are additive and preserve historical alerts and investigation records.
+
+Production and Preview environments should use separate databases and appropriately scoped credentials.
+
+## Security and Privacy
+
+The platform incorporates the following safeguards:
+
+- Backend-only API credentials.
+- Webhook token authentication.
+- Redaction of credentials and email addresses before model inference.
+- Treatment of alert content as untrusted data.
+- Schema validation of model-generated responses.
+- Bounded external API requests.
+- Privacy-aware indicator filtering.
+- Explicit domain and URL allowlisting.
+- Persistent threat intelligence caching.
+- Evidence-based investigation reporting.
+- Conservative incident correlation.
+- Human oversight of security decisions.
+
+The platform does not automatically block IP addresses, disable accounts, remove files, or execute destructive endpoint actions.
+
+Application-level authentication and role-based access control remain planned for final integration. The current academic deployment should not be treated as a fully secured enterprise SOC or used to store confidential organizational security logs.
+
+## Evaluation and Validation
+
+### SLM Classification Evaluation
+
+The Phase 2 evaluation used a synthetic dataset with 24 validation alerts and 24 held-out test alerts.
+
+The validation split was used for threshold selection, while the held-out split was used for reported classification metrics.
+
+| Metric | SLM | Regex Baseline |
+| --- | ---: | ---: |
+| Accuracy | 79.17% | 8.33% |
+| Macro Precision | 76.39% | 0.69% |
+| Macro Recall | 79.17% | 8.33% |
+| Macro F1 | 76.39% | 1.28% |
+
+Additional reported SLM measurements:
+
+| Measurement | Result |
+| --- | ---: |
+| Held-out cold latency | 2,998 ms |
+| Warm median latency | 561 ms |
+| Warm p95 latency | 593 ms |
+| Local model initialization | 2,326 ms |
+| Peak local process working set | 354.45 MB |
+
+The SLM macro false-negative rate was 20.83%. Phishing recall was 0/2, and malware recall was 1/2.
+
+The held-out dataset filtered no alerts from automatic investigation. No malicious alert was classified as benign in that particular test set.
+
+These results are limited to a small synthetic dataset and do not establish production SOC classification accuracy.
+
+Run the original evaluation from the backend directory:
 
 ```powershell
 .\.venv\Scripts\python.exe -m app.services.evaluate_triage --output evaluation\phase2_results.json
 ```
 
-The latest report contains 24 validation and 24 held-out alerts (two per category). On the held-out split, the SLM scored 79.17% accuracy, 76.39% macro precision, 79.17% macro recall, and 76.39% macro F1; the regex baseline scored 8.33%, 0.69%, 8.33%, and 1.28%, respectively. SLM macro false-negative rate was 20.83%; phishing recall was 0/2 and malware recall was 1/2, so the small synthetic set is not evidence of production SOC accuracy. Validation-only threshold tuning filtered 1/24 alerts and no malicious alerts; the held-out set filtered 0/24, with no malicious alert filtered or classified as benign. Held-out cold end-to-end latency was 2,998 ms; warm median/p95 were 561/593 ms. Local Windows model initialization was 2,326 ms and peak process working set was 354.45 MB. The JSON report also includes per-class results and the confusion matrix.
+### Event Correlation Validation
 
-### AI provider configuration
+Phase 6 synthetic validation reported:
 
-Set these backend environment variables:
+| Test | Result |
+| --- | --- |
+| Related alerts grouped | 4/4 |
+| Unrelated and misleading cases excluded | 5/5 |
+| Incident deduplication | Passed |
+| MITRE ATT&CK mapping and abstention | Passed |
+| Threat intelligence regression | Passed |
+| Timeline and report export | Passed |
 
-- `AI_PROVIDER=groq` selects GroqCloud (default); `AI_PROVIDER=ollama` selects Ollama; `AI_PROVIDER=none` disables model calls and uses the rule-based workflow only.
-- `AI_MODEL` optionally overrides the provider default. Defaults are `openai/gpt-oss-20b` for Groq and the `OLLAMA_MODEL` value (default `qwen2.5:3b`) for Ollama.
-- `AI_TIMEOUT_SECONDS` sets the bounded request timeout from 1 to 30 seconds (default 12).
-- `GROQ_API_KEY` is a backend-only secret. Add it to the Vercel project as an environment variable for Production; never add it to frontend variables, source files, or Git.
+Production alerts #40–43 were grouped into one potential HIGH-risk incident requiring human review.
 
-The dashboard reports the selected provider and model, configuration state, and the last persisted inference outcome. Configuration alone is not proof of successful inference; a successful synthetic investigation is needed to verify the provider.
+A subsequent synthetic alert, #44, remained separate from the existing incident because sufficient correlation evidence was unavailable.
 
-## Phase 3: LangGraph multi-agent investigation
+These results demonstrate the tested functionality but do not establish general real-world correlation accuracy.
 
-The investigation uses the official `langgraph==1.3.1` `StateGraph` API. A compiled request-scoped graph executes Log Analysis, local Threat Intelligence extraction, Related Event capability reporting, triage-aware Investigation routing, optional LLM Reasoning, Risk Assessment, Report Generation, and advisory Decision/Response Recommendations. The actual compiled graph is exported in [`docs/investigation-graph.mmd`](docs/investigation-graph.mmd).
+### Investigation Performance
 
-The graph state keeps submitted alert content and local observations separate from AI hypotheses, missing information, uncertainty, risk, and recommendations. It contains identifiers and bounded triage metadata only; it does not contain credentials, database connections, or checkpoint state. The Groq/Ollama provider remains the existing validated inference layer, and the graph makes at most one LLM call per investigation. Provider failures retain rule-based findings. The SLM's initial priority does not determine the final verdict: investigations remain `REQUIRES_REVIEW` until an analyst verifies them. Investigation risk is reported separately, and critical text indicators can raise risk and route an alert without confirming malicious activity.
+A manual production investigation of synthetic alert #44 recorded:
 
-Automatic investigation follows the existing Wazuh routing policy; sufficiently supported low-risk alerts can take the compiled rule-based route without an LLM call. Every alert remains stored and manually investigable, and the dashboard's **Investigate** action is an analyst override. Threat Intelligence currently performs local IP extraction only; there is no external CTI source or cross-event correlation. Related-event and external CTI coverage limitations are explicit in the saved execution trace. Recommendations are advisory and no response action is executed.
+| Component | Recorded Execution Time |
+| --- | ---: |
+| SLM Classification | 3.852 s |
+| Threat Intelligence | 6.920 s |
+| Event Correlation | 1.498 s |
+| Knowledge Retrieval | 3.053 s |
+| LLM Reasoning | 0.817 s |
+| Approximate Combined Recorded Time | 16.14 s |
 
-Each new incident stores its LangGraph engine, generated investigation ID, executed path, sanitized node trace, final-risk rationale, and human-review requirement through additive migration `0003_langgraph_execution_trace`. Historical incidents remain unchanged and have no inferred LangGraph trace. Execution is synchronous, request-scoped, bounded by the existing 60-second Vercel function limit and a 16-step LangGraph recursion limit; durable checkpoint/resume is not implemented. No new environment variables, LangSmith account, or paid service are required.
+All nine investigation stages completed during this test.
 
-The report UI and downloadable text report include the actual node status (`completed`, `skipped`, `unavailable`, or `failed`), elapsed time, selected route, and sanitized failure type. A skipped LLM node is recorded only when the graph's conditional edge takes the rule-based path.
+The investigation returned two external provider results and three retrieved knowledge passages.
 
-## Phase 3.5: SOC operations dashboard
+The combined time excludes request overhead outside the recorded stages and represents one synthetic investigation rather than an average performance benchmark.
 
-The React dashboard uses a compact, responsive operations layout with overview, alert, investigation, report, agent activity, threat-intelligence, knowledge-base, integration, and settings views. Overview metrics and alert rows come from the API; metric cards link to corresponding alert filters. The time-series chart is derived from returned alert timestamps, and its selected window is labeled separately from all-record counts.
+## Development Status
 
-Alert search, sorting, priority/status filters, pagination, manual submission, and explicit investigation remain available. Investigation workspaces separate observed evidence from model hypotheses and expose the persisted node trace, uncertainty, missing information, and advisory recommendations. Downloaded reports include the same investigation metadata and trace. The dashboard adds no automatic LLM calls for manually submitted alerts.
+| Phase | Description | Status |
+| --- | --- | --- |
+| Phase 1 | LLM-based investigation | Completed |
+| Phase 2 | SLM triage and intelligent filtering | Completed |
+| Phase 3 | LangGraph multi-agent orchestration | Completed |
+| Phase 3.5 | SOC dashboard redesign | Completed |
+| Phase 4 | RAG cybersecurity knowledge base | Completed |
+| Phase 5 | External threat intelligence | Completed |
+| Phase 6 | Event correlation and intelligent risk assessment | Completed |
+| Phase 7 | Live integration, authentication, and final validation | Pending |
 
-Threat Intelligence extracts IPv4 strings from stored alert text but does not claim reputation or maliciousness. Wazuh health is unverified when no connectivity check is available; RAG, external threat intelligence, and event correlation are marked as not implemented. Dark and light themes, keyboard search focus, responsive navigation, and the original SVG logo/favicon are provided. API fields added for latest saved investigation metadata and human-review counts are additive and read-only; they do not alter existing records.
+Phases 1–6 have been deployed and validated using reported synthetic tests.
 
-## Vercel deployment
+No additional expenditure was reported during these development phases. External services remain subject to their respective free-tier limits and availability.
 
-The repository-root `vercel.json` deploys the FastAPI backend and React dashboard as two services in one Vercel project. `/api/*` routes to the backend; all other paths route to the dashboard. The dashboard calls the API on the same origin.
+## Limitations and Future Work
 
-Add these environment variables to the Vercel project before deploying:
+- Genuine Wazuh alert delivery requires live end-to-end verification.
+- Application authentication and access control require final implementation and testing.
+- Broader evaluation using representative security datasets is required.
+- SLM-based routing should be compared against LLM-only and rule-based investigation baselines.
+- Hostname extraction, chronological explanations, and timestamp presentation require further refinement.
+- Knowledge retrieval coverage is limited by the curated corpus.
+- Hosted pgvector differs from the originally proposed local vector database architecture and should be documented in the academic evaluation.
+- External threat intelligence is limited by provider availability, quotas, and privacy policies.
+- AI-generated findings require human validation.
+- Durable investigation checkpointing and automatic resume are not implemented.
 
-- `DATABASE_URL`: Neon PostgreSQL pooled connection string.
-- `GROQ_API_KEY`: GroqCloud API key, stored as a server-side Secret.
-- `WAZUH_WEBHOOK_TOKEN`: a strong private token, also configured in Wazuh as the `X-Wazuh-Token` header.
-- SLM environment variables listed above; the model files are bundled with the FastAPI service, so no remote model download or credential is needed.
+## Academic Project
 
-Vercel's filesystem is temporary, so the backend refuses to start there with SQLite. Use Neon PostgreSQL for persistent alerts and investigations. Ollama is disabled by default; enable it only when the backend can reach a hosted Ollama-compatible HTTPS endpoint. A local Ollama server is not reachable from Vercel. Wazuh sends alerts to `https://<your-vercel-domain>/api/integrations/wazuh/webhook`.
+**Project Title:** SLM-Triaged Multi-Agent AI for Autonomous SOC Incident Investigation
 
-The backend applies additive schema migrations `0001_incident_ai_metadata`, `0002_slm_alert_triage`, and `0003_langgraph_execution_trace`; existing alerts and investigations are retained, and historical classifications and traces are not rewritten. The ONNX weights are 87.2 MB and the tokenizer is 8.7 MB. A protected Vercel Preview build packaged the FastAPI function at 127.64 MB before LangGraph was added. Preview verification loaded the pinned ONNX artifact, triaged a synthetic brute-force alert, completed its Groq GPT-OSS 20B investigation, and stored a high-confidence benign alert without routing it automatically; that benign alert remained manually investigable through Groq. Preview invocation telemetry measured a 9.5-second cold start and up to 872 MB peak memory on a 2 GB function. These are prior Phase 2 Preview measurements, not Phase 3 deployment results. Vercel documents a 500 MB uncompressed Python function bundle and 2 GB Hobby memory limit.
+**Department:** Computer Science and Engineering
 
-## Autonomous Wazuh + local model demo
+**Institution:** MEA Engineering College, Perinthalmanna, Kerala, India
 
-1. Copy `backend/.env.example` to `backend/.env` and set `WAZUH_WEBHOOK_TOKEN` to a private demo value.
-2. Install Ollama from <https://ollama.com/download>, then run `ollama pull qwen2.5:3b`.
-3. Set `AI_PROVIDER=ollama` and `OLLAMA_ENABLED=true` in `backend/.env`, then restart the backend. The dashboard reports Ollama and its latest inference outcome.
-4. Follow `wazuh/README.md` to send a Wazuh alert. The webhook creates and triages each alert. Routed events are investigated synchronously; clearly benign events remain persisted and manually investigable without an automatic Groq call.
+**Project Group:** 08
 
-No account is required for local Ollama or a local Wazuh installation. Only create a Wazuh Cloud account if you choose hosted Wazuh; do not put passwords, API keys, or tokens in source files.
+This project explores the integration of lightweight language models, multi-agent investigation workflows, cybersecurity knowledge retrieval, threat intelligence, and explainable event correlation for security operations.
 
-RAG, external threat intelligence, and advanced event correlation remain future phases. The Phase 3 graph reports these capabilities as unavailable rather than fabricating findings.
+The objective is to reduce unnecessary manual investigation effort while maintaining transparency, computational efficiency, and human oversight.
+
+## References and Resources
+
+- [Wazuh Documentation](https://documentation.wazuh.com/)
+- [MITRE ATT&CK](https://attack.mitre.org/)
+- [LangGraph Documentation](https://docs.langchain.com/oss/python/langgraph/overview)
+- [ONNX Runtime](https://onnxruntime.ai/)
+- [Groq Documentation](https://console.groq.com/docs)
+- [AbuseIPDB](https://www.abuseipdb.com/)
+- [VirusTotal](https://www.virustotal.com/)
+- [FastAPI](https://fastapi.tiangolo.com/)
+- [Neon PostgreSQL](https://neon.com/)
+- [pgvector](https://github.com/pgvector/pgvector)
+- [ChromaDB](https://www.trychroma.com/)
+- [Vercel](https://vercel.com/)
+- [CISA](https://www.cisa.gov/)
+- [NIST Cybersecurity](https://www.nist.gov/cybersecurity)
+
+---
+
+Developed as a B.Tech Computer Science and Engineering academic project at MEA Engineering College.
+
+**AI-assisted investigation. Evidence-driven decisions. Human oversight.**
