@@ -41,6 +41,7 @@ class AlertCreate(BaseModel):
 
 
 class AlertRead(BaseModel):
+    case_id: str | None = None
 
     id: int
 

@@ -492,15 +492,17 @@ def list_alerts(
         .subquery()
     )
     rows = db.execute(
-        select(Alert, Incident)
+        select(Alert, Incident, correlation.Member.case_id)
+        .outerjoin(correlation.Member, Alert.id == correlation.Member.alert_id)
         .outerjoin(latest_incidents, Alert.id == latest_incidents.c.alert_id)
         .outerjoin(Incident, Incident.id == latest_incidents.c.incident_id)
         .order_by(Alert.id.desc())
     ).all()
     alerts = []
-    for alert, incident in rows:
+    for alert, incident, case_id in rows:
         payload = AlertRead.model_validate(alert).model_dump()
         payload.update(
+            case_id=case_id,
             latest_risk_level=incident.risk_level if incident else None,
             latest_verdict=incident.verdict if incident else None,
             latest_investigation_id=(
