@@ -647,3 +647,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .cti-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .cti-filters label { display: grid; gap: 4px; color: var(--text-secondary); font-size: 12px; }
 .cti-filters input, .cti-filters select { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; }
+
+.case-panel, .case-timeline { padding: 15px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.case-panel summary, .indicator-table summary { cursor: pointer; font-weight: 600; }
+.case-timeline ol { padding-left: 18px; }
+.case-timeline li, .case-panel section { padding-block: 9px; border-bottom: 1px solid var(--border-subtle); }
+.case-timeline a, .case-panel a, .indicator-table a { color: var(--text); text-decoration: underline; }

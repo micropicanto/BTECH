@@ -24,6 +24,7 @@ import StatusTag from "./StatusTag";
 const operationalLinks = [
   { page: "overview", label: "Overview", Icon: LayoutDashboard },
   { page: "alerts", label: "Alerts", Icon: ShieldAlert },
+  { page: "incidents", label: "Incidents", Icon: Network },
   { page: "investigations", label: "Investigations", Icon: Workflow },
   { page: "threat-intelligence", label: "Threat Intelligence", Icon: Globe2 },
   { page: "knowledge-base", label: "Knowledge Base", Icon: BookOpen },
@@ -39,6 +40,7 @@ const systemLinks = [
 const pageMeta = {
   overview: ["Overview", "Current alert and investigation posture"],
   alerts: ["Alerts", "Search, filter, and triage persisted alerts"],
+  incidents: ["Incidents", "Correlated alerts and timeline"],
   investigations: ["Investigations", "Review saved findings and agent traces"],
   "threat-intelligence": ["Threat Intelligence", "Indicator observations and external reputation"],
   "knowledge-base": ["Knowledge Base", "Versioned sources and semantic retrieval"],

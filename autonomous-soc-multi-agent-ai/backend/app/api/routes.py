@@ -36,6 +36,7 @@ from app.core.config import settings
 
 
 from app.api import cti
+from app.services import correlation
 from app.services.cti import record
 from app.services.assessment import assessment
 
@@ -53,6 +54,7 @@ def _create_alert(
     raw_message: str,
     source_event_id: str | None = None,
     automatic_investigation: bool = False,
+    metadata=None,
 ) -> Alert:
     if source_event_id:
         existing = db.scalar(
@@ -102,6 +104,8 @@ def _create_alert(
     )
     db.add(alert)
     try:
+        db.flush()
+        db.add(correlation.describe(alert,metadata))
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -173,6 +177,7 @@ def _investigate_alert(
     db.add(incident)
     db.flush()
     record(db, incident, result.cti)
+    correlation.save(db,incident,result)
     db.commit()
     db.refresh(alert)
     return InvestigationRead(
@@ -192,6 +197,7 @@ def _investigate_alert(
         graph_path=result.graph_path,
         assessment=assessment(alert.raw_message, result.ai_analysis.model_dump() if result.ai_analysis else None, result.recommendation),
         cti=result.cti,
+        correlation=result.correlation,
         retrieval=result.retrieval,
         execution_trace=result.execution_trace,
         human_review_required=result.human_review_required,
@@ -261,6 +267,7 @@ def _latest_investigation(
         investigation_id=incident.investigation_id,
         orchestration_engine=incident.orchestration_engine,
         graph_path=graph_path,
+        correlation=db.scalar(select(correlation.Snapshot.data).where(correlation.Snapshot.investigation_id==incident.investigation_id)),
         cti=cti.saved(db, incident.id),
         assessment=assessment(alert.raw_message,json.loads(incident.ai_analysis) if incident.ai_analysis else None,incident.recommendation),
         retrieval=json.loads(incident.retrieval_snapshot) if incident.retrieval_snapshot else None,
@@ -322,6 +329,7 @@ def ai_status(db: Session = Depends(get_db)):
     )
     return {
         **configuration,
+        "persisted_correlation": db.scalar(select(correlation.Snapshot.investigation_id).where(correlation.Snapshot.data["status"].as_string().in_(["strong","weak","insufficient"])).limit(1)) is not None,
         "persisted_langgraph": has_persisted_graph(db),
         "last_inference_status": (
             latest.inference_status
@@ -408,6 +416,9 @@ def wazuh_webhook(
         str(raw_message),
         source_event_id=source_event_id,
         automatic_investigation=True,
+        metadata={"timestamp":payload.get("timestamp"),"host":agent.get("name"),
+                  "account":data.get("dstuser") or data.get("srcuser"),
+                  "source":data.get("srcip"),"destination":data.get("dstip")},
     )
     investigation = None
     if alert.investigation_routed is not False:
@@ -481,15 +492,17 @@ def list_alerts(
         .subquery()
     )
     rows = db.execute(
-        select(Alert, Incident)
+        select(Alert, Incident, correlation.Member.case_id)
+        .outerjoin(correlation.Member, Alert.id == correlation.Member.alert_id)
         .outerjoin(latest_incidents, Alert.id == latest_incidents.c.alert_id)
         .outerjoin(Incident, Incident.id == latest_incidents.c.incident_id)
         .order_by(Alert.id.desc())
     ).all()
     alerts = []
-    for alert, incident in rows:
+    for alert, incident, case_id in rows:
         payload = AlertRead.model_validate(alert).model_dump()
         payload.update(
+            case_id=case_id,
             latest_risk_level=incident.risk_level if incident else None,
             latest_verdict=incident.verdict if incident else None,
             latest_investigation_id=(
@@ -594,6 +607,7 @@ def get_investigation(
         investigation_id=incident.investigation_id,
         orchestration_engine=incident.orchestration_engine,
         graph_path=graph_path,
+        correlation=db.scalar(select(correlation.Snapshot.data).where(correlation.Snapshot.investigation_id==incident.investigation_id)),
         cti=cti.saved(db, incident.id),
         assessment=assessment(alert.raw_message,json.loads(incident.ai_analysis) if incident.ai_analysis else None,incident.recommendation),
         retrieval=json.loads(incident.retrieval_snapshot) if incident.retrieval_snapshot else None,
@@ -703,3 +717,21 @@ def knowledge_status(db: Session = Depends(get_db)):
 @router.post("/knowledge/search")
 def knowledge_search(payload: KnowledgeSearch):
     return knowledge.search(payload.query, payload.k, payload.source)
+
+
+@router.get("/incidents")
+def cases(offset: int = 0, case_id: str = "", db: Session = Depends(get_db)):
+    query = select(correlation.Case)
+    if case_id:
+        query = query.where(correlation.Case.id==case_id)
+    rows = db.scalars(query.order_by(correlation.Case.updated.desc(),
+        correlation.Case.id).offset(max(0,offset)).limit(21)).all()
+    return {"more":len(rows)>20,"items":[dict(id=row.id,status=row.status,severity=row.severity,
+            updated=row.updated,**row.evidence) for row in rows[:20]]}
+
+
+@router.get("/alerts/{alert_id}/correlation")
+def event_review(alert_id: int, db: Session = Depends(get_db)):
+    if not db.get(Alert,alert_id):
+        raise HTTPException(status_code=404,detail="Alert not found")
+    return correlation.correlate(db,alert_id)

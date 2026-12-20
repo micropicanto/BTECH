@@ -16,7 +16,7 @@ def ground(retrieval, observation, selections=()):
         if p["source"]=="Project":
             # Only publish the complete, operator-reviewed action, preserving its qualifications.
             claims.append({"text":p["text"],"citation_id":p["citation_id"],"origin":"Model-selected playbook"})
-        elif p.get("technique") and len(item.observation.strip())>=8 and item.observation in observed and supports_terms(p,item.observation):
+        elif p.get("technique") and len(item.observation.strip())>=8 and item.observation in observed and supports_terms(p,item.observation) and supports_terms(p,observed):
             maps.append(mapping(p,item.observation,"Model proposed this link using a verbatim alert observation and a retrieved ATT&CK definition."))
     for ref,p in passages.items():
         if p["source"]=="Project" and not claims:
@@ -29,11 +29,20 @@ def ground(retrieval, observation, selections=()):
                 mappings=list({m["technique"]:m for m in maps}.values()),unsupported_selections=unsupported)
 
 def supports_terms(p,observation):
-    if re.search(r"\b(?:no|without evidence of|never|not observed|ruled out|hypothetical)\b",observation,re.I):
+    if re.search(r"\b(?:no|without evidence of|never|not observed|ruled out|hypothetical|documentation|training example|not executed|did not)\b",observation,re.I):
         return False
-    words=set(re.findall(r"[a-z]{4,}",observation.lower()))
-    anchors=set(re.findall(r"[a-z]{4,}",p["title"].lower()))
-    return bool(words & anchors)
+    patterns = {
+        "T1110": r"brute force|(?:repeated|multiple|numerous|many) failed (?:ssh )?(?:logins?|passwords?|authentication)",
+        "T1046": r"port scan|network service discovery",
+        "T1059.001": r"powershell(?:\.exe)?\b.{0,60}\b(?:script|execution|ran|executed|started|launched|recorded|command)|(?:ran|executed|started|launched|unexpected)\s+powershell|powershell(?:\.exe)?\s+-",
+        "T1053.005": r"scheduled task",
+        "T1098": r"account manipulation|added to (?:administrators|sudoers)",
+        "T1486": r"data encrypted for impact|files (?:were )?encrypted.*ransom",
+        "T1543.003": r"(?:created|installed|modified) (?:a )?windows service",
+        "T1567": r"exfiltration over web service",
+    }
+    pattern = patterns.get(p.get("technique"))
+    return bool(pattern and re.search(pattern,observation,re.I))
 
 def mapping(p,observation,reason):
     return dict(technique=p["technique"],name=p["title"],tactics=p["tactics"],url=p["url"],

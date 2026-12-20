@@ -96,6 +96,20 @@ export function downloadInvestigation(result) {
     );
   }
 
+  const correlation = result.correlation;
+  if (correlation) {
+    content.push("", "Event correlation · " + correlation.status, correlation.reason,
+      "Potential incident " + (correlation.case_id || "unassigned"),
+      "Reported events · occurrence and ingestion times");
+    for (const event of correlation.timeline) {
+      content.push("#" + event.alert_id + " " + (event.stage || event.category),
+        "Occurred " + (event.occurred_at || "unknown") + " · ingested " + event.ingested_at,
+        Object.entries(event.entities).map(([key,value]) => key+"="+value).join(" · "),
+        "Shared attributes " + (event.shared?.join(", ") || "reference alert"));
+    }
+    if (correlation.truncated) content.push("Candidate review limited to 200 events.");
+    if (correlation.case_id) content.push("Consolidated recommendation", result.recommendation);
+  }
   const r = result.retrieval;
   content.push("", "Knowledge retrieval", r ? r.status + " · " + (r.reason || r.backend) : "Historical investigation · retrieval was not performed.");
   if (r) {

@@ -41,6 +41,7 @@ class AlertCreate(BaseModel):
 
 
 class AlertRead(BaseModel):
+    case_id: str | None = None
 
     id: int
 
@@ -137,6 +138,7 @@ class InvestigationRead(BaseModel):
 
     cti: list[dict] = Field(default_factory=list)
     assessment: dict | None = None
+    correlation: dict | None = None
     retrieval: dict | None = None
 
     execution_trace: list[AgentExecutionTraceRead] = Field(
@@ -184,6 +186,7 @@ class IncidentRead(BaseModel):
 
     cti: list[dict] = Field(default_factory=list)
     assessment: dict | None = None
+    correlation: dict | None = None
     retrieval: dict | None = None
 
     execution_trace: list[AgentExecutionTraceRead] = Field(

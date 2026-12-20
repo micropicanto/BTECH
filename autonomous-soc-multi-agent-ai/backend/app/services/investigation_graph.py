@@ -78,6 +78,7 @@ class InvestigationState(TypedDict, total=False):
     observed_indicators: list[str]
     log_findings: list[dict[str, Any]]
     threat_intelligence_findings: list[dict[str, Any]]
+    correlation: dict
     related_event_findings: list[str]
     investigation_findings: list[dict[str, Any]]
     llm_findings: list[dict[str, Any]]
@@ -306,28 +307,16 @@ def build_investigation_graph(orchestrator):
 
     def related_event_analysis(state: InvestigationState) -> dict[str, Any]:
         def operation():
-            return {
-                "related_event_findings": [
-                    "Unavailable: cross-event correlation is not implemented "
-                    "in this phase; no related events were queried."
-                ],
-                "_trace_status": "unavailable",
-                "_trace_details": (
-                    "Correlation capability is not configured; no related "
-                    "events were queried."
-                ),
-            }
+            from app.services.correlation import analyze
+            data = analyze(state.get("alert_id"))
+            details = f"{data['status']} · {data['reason']}"
+            return {"correlation":data, "related_event_findings":[details],
+                    "_trace_status":"unavailable" if data["status"]=="unavailable" else "completed",
+                    "_trace_details":details}
 
-        return _execute_node(
-            state,
-            "Related Event Analysis Agent",
-            operation,
-            lambda: {
-                "related_event_findings": [
-                    "Unavailable: cross-event correlation was not performed."
-                ]
-            },
-        )
+        return _execute_node(state, "Related Event Analysis Agent", operation,
+            lambda: {"correlation":{"status":"unavailable","timeline":[],"reason":"Event query failed"},
+                     "related_event_findings":["Correlation unavailable. Review source logs."]})
 
     def investigation(state: InvestigationState) -> dict[str, Any]:
         def operation():
@@ -341,6 +330,10 @@ def build_investigation_graph(orchestrator):
                 triage["model_id"],
                 triage["model_revision"],
             )
+            correlation = state.get("correlation",{})
+            if correlation.get("status")=="strong":
+                finding.evidence.append("Potentially related alerts " + ", ".join(
+                    f"#{e['alert_id']} ({e['stage']})" for e in correlation["timeline"]))
             run_llm = _requires_llm(state, orchestrator.risk)
             branch = "llm_reasoning" if run_llm else "rule_based_only"
             extra_trace = [] if run_llm else [
@@ -410,6 +403,10 @@ def build_investigation_graph(orchestrator):
             passages = (retrieval or {}).get("passages", [])
             findings = [r for r in state.get("cti",[]) if r["status"] in {"reported","no_detections","unknown"}]
             message = state["message"]
+            context_rows = state.get("correlation",{}).get("timeline",[])
+            if len(context_rows)>1:
+                message += "\nPossible related activity. Verify independently: " + str([
+                    (e["alert_id"],e["stage"],e["occurred_at"],e.get("shared",[])) for e in context_rows[:12]])
             if findings:
                 context = [f"{r['provider']} for {r['indicator']}: {r['detail']}" for r in findings[:8]]
                 message += "\nExternal reputation context (historical provider observations, not proof of compromise): " + " | ".join(context)
@@ -498,11 +495,25 @@ def build_investigation_graph(orchestrator):
                 state["priority"],
                 state["observed_indicators"],
             )
-            if any(r["status"]=="reported" for r in state.get("cti",[])):
-                if assessment.level == "LOW":
+            data = state.get("correlation",{})
+            factors = [f"Initial priority {state['priority']}.", assessment.rationale]
+            if data.get("status")=="strong":
+                stages = {e["stage"] for e in data["timeline"]}
+                if len(stages)>1 and stages.intersection({"Privilege change","File transfer"}):
+                    assessment.level = "HIGH"
+                elif assessment.level=="LOW":
                     assessment.level = "MEDIUM"
-                assessment.rationale += " External reports warrant corroboration with local telemetry; reputation alone cannot establish compromise."
-                assessment.finding.evidence.append(assessment.rationale)
+                factors.append("Possible sequence across matching entities: " + ", ".join(sorted(stages)) + ". Verify event ownership and authorization.")
+            else:
+                factors.append(data.get("reason","Correlation unavailable."))
+            if any(r["status"]=="reported" for r in state.get("cti",[])):
+                factors.append("External reports require independent corroboration.")
+            if (state.get("retrieval") or {}).get("mappings"):
+                factors.append("Retrieved ATT&CK definitions support possible techniques only.")
+            if state.get("missing_information"):
+                factors.append("Investigation gaps: " + " ".join(state["missing_information"][:2]))
+            assessment.rationale = " ".join(factors)
+            assessment.finding.evidence[0] = f"Investigation risk: {assessment.level}. {assessment.rationale}"
             return {
                 "risk_level": assessment.level,
                 "risk_rationale": assessment.rationale,
@@ -545,7 +556,7 @@ def build_investigation_graph(orchestrator):
                 findings.append(
                     AgentFinding(
                         agent="Related Event Analysis Agent",
-                        finding="Related events were not queried.",
+                        finding="Reviewed event correlation evidence.",
                         evidence=state["related_event_findings"],
                     )
                 )
@@ -604,6 +615,8 @@ def build_investigation_graph(orchestrator):
             analysis = state.get("ai_analysis")
             recommendation = assessment(state["message"], analysis.model_dump() if analysis else None,
                                         recommendation)["recommendation"]
+            if state.get("correlation",{}).get("status")=="strong":
+                recommendation += " Validate the candidate sequence against host audit records, session identifiers and approved changes before response."
             evidence = list(state["report_evidence"])
             evidence.extend(
                 item for item in finding.evidence if item not in evidence

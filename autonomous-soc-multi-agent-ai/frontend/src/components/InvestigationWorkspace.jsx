@@ -1,3 +1,4 @@
+import { Timeline } from "./Incidents";
 import { Grounding } from "./Knowledge";
 import { formatDuration } from "../utils/duration";
 import { useState } from "react";
@@ -149,6 +150,7 @@ export default function InvestigationWorkspace({
             <h2>{alert.alert_type || "Security alert"}</h2><span className="table-secondary">Initial triage classification</span>
             <p className="workspace-subtitle">
               <span className="mono">#{alert.id}</span>
+              {alert.case_id && <a href={"#/incidents?case="+alert.case_id}>Incident {alert.case_id.slice(0,8)}</a>}
               <span>{alert.source || "Unknown source"}</span>
               <span>{formatTime(alert.created_at)}</span>
             </p>
@@ -192,6 +194,7 @@ export default function InvestigationWorkspace({
           {activeTab === "Overview" && (
             result ? (
               <div className="investigation-overview">
+                <Timeline data={result.correlation} />
                 <div>
                   <h3>Investigation summary</h3>
                   <p>{result.summary}</p>
@@ -205,7 +208,7 @@ export default function InvestigationWorkspace({
                 <div className="recommendation-block">
                   {result.assessment && <><h3>Investigation assessment</h3><p>{result.assessment.summary}</p><small>{result.assessment.basis}</small></>}
                   <h3>Investigation recommendation</h3>
-                  <p>{result.assessment?.recommendation || result.recommendation}</p>
+                  <p>{result.correlation?.case_id ? result.recommendation : result.assessment?.recommendation || result.recommendation}</p>
                   <p className="advisory-note">Advisory only. No endpoint or account action was executed.</p>
                 </div>
                 {result.risk_rationale && (
