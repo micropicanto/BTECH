@@ -244,7 +244,7 @@ export function IntegrationsPage({
   );
 }
 
-export function SettingsPage({ theme, onThemeChange, slmStatus, aiStatus }) {
+export function SettingsPage({ role, theme, onThemeChange, slmStatus, aiStatus }) {
   return (
     <div className="page-stack">
       <PageHeader
@@ -271,6 +271,14 @@ export function SettingsPage({ theme, onThemeChange, slmStatus, aiStatus }) {
             ))}
           </div>
         </div>
+        {role === "admin" && (
+          <div className="settings-group">
+            <div><h3>Developer tools</h3><p>Explore and test the API with your current administrator session.</p></div>
+            <a className="button" href="/api/docs" target="_blank" rel="noopener">
+              API Documentation <ExternalLink size={14} aria-hidden="true" />
+            </a>
+          </div>
+        )}
         <div className="settings-group">
           <div><h3>Alert triage</h3><p>Configured classifier metadata</p></div>
           <dl className="detail-list">

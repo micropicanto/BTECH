@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import Column, Integer, String, delete, text
 
 from app.core.config import settings
+from app.db import database
 from app.db.database import Base, get_db
 
 
@@ -83,20 +84,30 @@ def required_cookie(token=Depends(cookie)):
     return token
 
 
-def current(request: Request, token=Depends(required_cookie), db=Depends(get_db)):
+def validate_session(db, token):
     session = db.get(Session, digest(token))
     if (not session or session.expires <= time.time() or not credential(session.role)
             or session.revision != digest(credential(session.role))):
         raise HTTPException(401, "Sign in required")
+    return session
+
+
+def current(request: Request, token=Depends(required_cookie), db=Depends(get_db)):
+    session = validate_session(db, token)
     csrf(request)
     if request.method == "POST":
         limit(db, "operations:" + session.role, 30, 60)
     return session
 
 
-def admin(user=Depends(current)):
-    if user.role != "admin":
-        raise HTTPException(403, "Administrator required")
+def admin(request: Request, token=Depends(required_cookie)):
+    # Login initializes the session table. Read-only docs need no application DDL
+    # or schema introspection, even on a newly started function instance.
+    started = time.perf_counter()
+    with database.SessionLocal() as db:
+        if validate_session(db, token).role != "admin":
+            raise HTTPException(403, "Administrator required")
+    request.state.auth_ms = (time.perf_counter() - started) * 1000
 
 
 @router.post("/auth/login", dependencies=[Depends(csrf)], summary="Start an eight-hour workspace session")

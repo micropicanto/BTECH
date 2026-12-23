@@ -53,7 +53,7 @@ function Workspace() {
     }
   }
 
-  if (session) return <App />;
+  if (session) return <App role={session.role} />;
   return <main className="app-shell access" data-theme={localStorage.getItem("autonomous-soc-theme")}>
     <form onSubmit={login}>
       <img className="brand-logo" src="/autonomous-soc-logo.svg" alt="" />

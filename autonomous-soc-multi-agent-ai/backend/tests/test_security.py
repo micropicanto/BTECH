@@ -38,6 +38,11 @@ def test_boundary(workspace,monkeypatch):
     for path in ("docs","openapi.json","redoc","alerts","alerts/1/investigation","alerts/1/correlation",
                  "incidents","cti","cti/status","ai/status","slm/status","dashboard/stats","knowledge"):
         assert c.get("/api/"+path).status_code == 401
+    for path in ("/api/docs", "/api/openapi.json"):
+        navigation = c.get(path, headers={"Sec-Fetch-Mode":"navigate", "Accept":"text/html"})
+        assert navigation.status_code == 401 and "location.replace" in navigation.text
+        assert "SwaggerUIBundle" not in navigation.text and "paths" not in navigation.text
+        assert c.get(path+"?entry=workspace").status_code == 401
     assert c.post("/api/alerts/1/investigate").status_code == 401
     assert c.post("/api/alerts",json={"raw_message":"synthetic"}).status_code == 401
     assert c.post("/api/alerts",content=b"x"*65537).status_code == 413
@@ -48,7 +53,12 @@ def test_boundary(workspace,monkeypatch):
         response = c.post("/api/auth/login",json=payload)
         assert response.status_code == 200
         assert all(flag in response.headers["set-cookie"].lower() for flag in ("secure","httponly","samesite=strict"))
-        assert c.get("/api/docs").status_code == (403 if role=="analyst" else 200)
+        for path in ("/api/docs", "/api/openapi.json", "/api/docs?entry=workspace"):
+            result = c.get(path)
+            assert result.status_code == (403 if role=="analyst" else 200)
+            if role == "admin":
+                assert "session;dur=" in result.headers["server-timing"]
+                assert "no-store" in result.headers["cache-control"]
         assert c.get("/api/alerts").status_code == 200
         assert c.post("/api/auth/logout",headers={"Origin":"https://example.org"}).status_code == 403
         token = c.cookies.get(auth.COOKIE)
@@ -58,7 +68,8 @@ def test_boundary(workspace,monkeypatch):
                 db.commit()
         else:
             assert c.post("/api/auth/logout").status_code == 200
-        assert c.get("/api/alerts",headers={"Cookie":auth.COOKIE+"="+token}).status_code == 401
+        for path in ("/api/alerts", "/api/docs", "/api/openapi.json"):
+            assert c.get(path,headers={"Cookie":auth.COOKIE+"="+token}).status_code == 401
 
 
 def test_login_limit(workspace):

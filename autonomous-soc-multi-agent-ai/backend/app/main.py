@@ -1,4 +1,7 @@
-from fastapi import Depends, FastAPI, Request
+from functools import lru_cache
+from time import perf_counter
+
+from fastapi import Response, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -25,7 +28,26 @@ async def bounds(request: Request, call_next):
                 return JSONResponse({"detail": "Payload too large"}, 413)
             chunks.append(chunk)
         request._body = b"".join(chunks)
+    started = perf_counter()
     response = await call_next(request)
+    if request.url.path in {"/api/docs", "/api/openapi.json", "/api/redoc"}:
+        # Strict cookies can be absent on the initial cross-site navigation.
+        # Send no documentation here. A new same-origin GET must pass admin().
+        if (response.status_code == 401 and auth.COOKIE not in request.cookies
+                and request.headers.get("sec-fetch-mode") == "navigate"
+                and "text/html" in request.headers.get("accept", "")):
+            response = HTMLResponse("""<!doctype html><meta charset="utf-8">
+<title>Administrator sign-in required</title>
+<p>Sign in on this deployment and open Settings → API Documentation.</p>
+<a href="/">Open Autonomous SOC</a>
+<script>
+if (!location.search) location.replace(location.pathname + '?entry=workspace');
+</script>""", status_code=401)
+        if hasattr(request.state, "auth_ms"):
+            elapsed = (perf_counter() - started) * 1000
+            response.headers["Server-Timing"] = (
+                f"session;dur={request.state.auth_ms:.1f}, app;dur={elapsed:.1f}"
+            )
     response.headers.update({"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
                              "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"})
     return response
@@ -76,9 +98,15 @@ register(router, [Depends(auth.current)])
 restricted = [Depends(auth.admin)]
 
 
+@lru_cache(maxsize=1)
+def schema_bytes():
+    # Cache only the static encoded schema, never a user's authorization or headers.
+    return JSONResponse(app.openapi()).body
+
+
 @app.get("/api/openapi.json", dependencies=restricted, include_in_schema=False)
 def schema():
-    return app.openapi()
+    return Response(schema_bytes(), media_type="application/json")
 
 
 @app.get("/api/docs", dependencies=restricted, include_in_schema=False)

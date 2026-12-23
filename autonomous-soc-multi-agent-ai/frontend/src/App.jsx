@@ -72,7 +72,7 @@ function attachAlert(result, alert) {
   return { ...result, alert: result.alert ?? alert };
 }
 
-export default function App() {
+export default function App({ role }) {
   const [route, setRoute] = useState(readRoute);
   const [metrics, setMetrics] = useState(initialMetrics);
   const stats = metrics.values;
@@ -449,6 +449,7 @@ export default function App() {
       case "settings":
         pageContent = (
           <SettingsPage
+            role={role}
             theme={theme}
             onThemeChange={setTheme}
             slmStatus={slmStatus}
