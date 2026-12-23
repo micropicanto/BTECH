@@ -50,7 +50,10 @@ The system provides advisory recommendations and maintains human oversight for s
 ```mermaid
 flowchart TD
     A[Security Alerts] --> B[Alert Ingestion]
-    W[Wazuh Webhook] --> B
+    W[Wazuh token] --> B
+    U[Dashboard] --> S[Neon session and role check]
+    S --> M
+    S --> D1[Protected evidence and reports]
     M[Manual Alert Submission] --> B
 
     B --> C[SLM Triage]
@@ -404,7 +407,7 @@ python -m venv .venv
 Copy-Item .env.example .env
 ```
 
-Configure the backend environment variables before starting the application.
+Configure the private backend environment first. Run `python -m tools.bootstrap admin` with the backend virtual environment active to set a unique password in the untracked .env. Repeat with analyst for optional access. No account works without a hash. Restart after rotation. Use an isolated database for testing.
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
@@ -412,7 +415,7 @@ Configure the backend environment variables before starting the application.
 
 API documentation:
 
-http://127.0.0.1:8000/api/docs
+Sign in as admin at http://localhost:5173 and open http://localhost:5173/api/docs in the same browser.
 
 ### Frontend Setup
 
@@ -426,9 +429,9 @@ npm run dev
 
 Open:
 
-http://127.0.0.1:5173
+http://localhost:5173
 
-Vite proxies `/api` requests to the local backend on port 8000.
+Use localhost for browser Secure cookie support or local HTTPS. Vite proxies `/api` requests to the local backend on port 8000.
 
 ## Environment Configuration
 
@@ -445,6 +448,8 @@ Configure the following backend environment variables as required.
 | `VIRUSTOTAL_API_KEY` | VirusTotal API credential. |
 | `CTI_PUBLIC_DOMAINS` | Explicitly allowed domain lookups. |
 | `CTI_PUBLIC_URLS` | Explicitly allowed URL lookups. |
+| `SOC_ADMIN_PASSWORD_HASH` | Required server-only salted PBKDF2-SHA256 administrator hash. |
+| `SOC_ANALYST_PASSWORD_HASH` | Optional independent analyst hash. |
 | `WAZUH_WEBHOOK_TOKEN` | Private webhook authentication token. |
 | `SLM_ENABLED` | Enables CPU ONNX SLM inference. |
 | `SLM_MODEL_DIR` | Optional bundled model directory override. |
@@ -506,7 +511,7 @@ POST /api/integrations/wazuh/webhook
 Configure Wazuh to send alerts to:
 
 ```text
-https://autonomous-soc-multi-agent-ai.vercel.app/api/integrations/wazuh/webhook
+https://<protected-preview-host>/api/integrations/wazuh/webhook
 ```
 
 The webhook uses the private authentication header:
@@ -564,7 +569,7 @@ Vercel uses a temporary filesystem. SQLite is not supported as persistent produc
 
 Database migrations are additive and preserve historical alerts and investigation records.
 
-Production and Preview environments should use separate databases and appropriately scoped credentials.
+Use the isolated Neon Preview database and sensitive branch-scoped Vercel variables. Generate unique hashes locally with the bootstrap tool and transfer only the hashes via the protected settings UI. Set a separate random webhook token. Push phase7-final-preview to trigger Preview. Verify the environment scope before sign-in. The first database request creates the sessions, request budget and webhook receipt tables. Health does not connect to Neon. Production requires separate approval.
 
 ## Security and Privacy
 
@@ -585,9 +590,15 @@ The platform incorporates the following safeguards:
 
 The platform does not automatically block IP addresses, disable accounts, remove files, or execute destructive endpoint actions.
 
-Application-level authentication and role-based access control remain planned for final integration. The current academic deployment should not be treated as a fully secured enterprise SOC or used to store confidential organizational security logs.
+Phase 7 Preview uses one shared SOC workspace. The admin and analyst roles can investigate all alerts and export reports locally. Only admin can open Swagger, ReDoc and the schema. The static application shell contains no case data. The health route is public. The machine webhook has its own authentication.
+
+Sign in through the dashboard or POST /api/auth/login with JSON username and password. Send X-SOC-Request: 1 on browser writes. GET /api/auth/session returns role and expiry. POST /api/auth/logout revokes the session. Secure HttpOnly SameSite Strict cookies expire after eight hours. Hash rotation invalidates sessions on the updated deployment. Retire older deployments separately. Login attempts share a ten-attempt budget per role per five minutes. This can temporarily block legitimate users. Operational writes share 30 requests per role per minute. Payload limit is 64 KiB.
+
+Use sanitized lab alerts only. Redaction is best effort. Raw manual evidence is stored and authorized users can download it. Model output is advisory. Use timestamped evidence to resolve inconsistencies. Older generated narratives are preserved.
 
 ## Evaluation and Validation
+
+Phase 7 local validation covered 57 focused backend tests, seven frontend tests and the Vite build. Synthetic webhook fixtures exercise authentication, retry and duplicate handling. They do not establish live manager delivery.
 
 ### SLM Classification Evaluation
 
@@ -673,7 +684,7 @@ The combined time excludes request overhead outside the recorded stages and repr
 | Phase 4 | RAG cybersecurity knowledge base | Completed |
 | Phase 5 | External threat intelligence | Completed |
 | Phase 6 | Event correlation and intelligent risk assessment | Completed |
-| Phase 7 | Live integration, authentication, and final validation | Pending |
+| Phase 7 | Live integration, authentication, and final validation | Protected Preview, manager validation pending |
 
 Phases 1–6 have been deployed and validated using reported synthetic tests.
 
@@ -682,7 +693,7 @@ No additional expenditure was reported during these development phases. External
 ## Limitations and Future Work
 
 - Genuine Wazuh alert delivery requires live end-to-end verification.
-- Application authentication and access control require final implementation and testing.
+- Single-workspace role accounts do not provide individual audit attribution or tenant boundaries.
 - Broader evaluation using representative security datasets is required.
 - SLM-based routing should be compared against LLM-only and rule-based investigation baselines.
 - Hostname extraction, chronological explanations, and timestamp presentation require further refinement.

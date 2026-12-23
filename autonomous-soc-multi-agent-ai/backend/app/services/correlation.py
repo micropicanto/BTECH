@@ -205,6 +205,14 @@ def save(db,incident,result):
     db.add(Snapshot(investigation_id=incident.investigation_id,data=data))
 
 
+def display_risk(value, snapshot):
+    """Hide alphabetical Phase 6 stage lists in prose. Preserve the original record."""
+    if not value or not snapshot:
+        return value
+    return re.sub(r"Possible sequence across matching entities: [^.→]+, [^.→]+\.",
+                  "Related activity across matching entities. See the timestamped timeline.",value)
+
+
 def present(db, data):
     """Enrich legacy displays without changing case membership or stored evidence."""
     rows = data.get("timeline", [])
@@ -215,6 +223,9 @@ def present(db, data):
             name = describe(alert).facts["entities"].get("host")
             if name:
                 inferred[alert.id] = name
+    if "findings" in data:
+        data = dict(data, findings={key:dict(item, risk=display_risk(item.get("risk"), data))
+                                   for key,item in data["findings"].items()})
     return dict(data, timeline=[
         dict(e, entities=dict(e["entities"], host=inferred[e["alert_id"]]), host_inferred=True)
         if e["alert_id"] in inferred else e for e in rows])

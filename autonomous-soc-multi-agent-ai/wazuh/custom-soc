@@ -23,7 +23,7 @@ def forward(path):
     if len(body) > 65536 or not json.loads(body).get("id"):
         raise ValueError("Invalid alert")
     request = urllib.request.Request(origin + "/api/integrations/wazuh/webhook", data=body,
-        headers={"Content-Type":"application/json", "X-Wazuh-Token":config["token"],
+        headers={"Content-Type":"application/json", "X-SOC-Sender":"wazuh-integrator", "X-Wazuh-Token":config["token"],
                  "x-vercel-protection-bypass":config["automation"]})
     client = urllib.request.build_opener(NoRedirect)
     for delay in (0, 5, 76):

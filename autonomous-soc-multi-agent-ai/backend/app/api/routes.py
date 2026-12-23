@@ -424,6 +424,7 @@ def wazuh_webhook(
     db: Session = Depends(get_db),
     x_wazuh_token: str | None = Depends(machine),
     x_soc_contract_test: str | None = Header(default=None),
+    x_soc_sender: str | None = Header(default=None),
 ):
     if not settings.wazuh_webhook_token:
         raise HTTPException(
@@ -454,7 +455,7 @@ def wazuh_webhook(
                 "agent_name":agent.get("name"), "rule_id":rule.get("id"), "level":rule.get("level"),
                 "account":data.get("dstuser") or data.get("srcuser"),
                 "source":data.get("srcip"), "destination":data.get("dstip"),
-                "contract":bool(x_soc_contract_test or not (event_id and rule.get("id") and agent and payload.get("timestamp")))}
+                "contract":bool(x_soc_contract_test or x_soc_sender != "wazuh-integrator" or not (event_id and rule.get("id") and agent and payload.get("timestamp")))}
     if any(v is not None and (not isinstance(v,(str,int)) or len(str(v)) > 255) for v in metadata.values()):
         raise HTTPException(422, "Invalid event fields")
     alert = _create_alert(
@@ -636,6 +637,8 @@ def get_investigation(
             detail="Stored investigation trace is malformed",
         )
 
+    view = snapshot(db, incident)
+    evidence = [correlation.display_risk(item, view) for item in evidence]
     return IncidentRead(
         id=incident.id,
         alert_id=incident.alert_id,
@@ -657,13 +660,13 @@ def get_investigation(
         investigation_id=incident.investigation_id,
         orchestration_engine=incident.orchestration_engine,
         graph_path=graph_path,
-        correlation=snapshot(db, incident),
+        correlation=view,
         cti=cti.saved(db, incident.id),
         assessment=assessment(alert.raw_message,json.loads(incident.ai_analysis) if incident.ai_analysis else None,incident.recommendation),
         retrieval=json.loads(incident.retrieval_snapshot) if incident.retrieval_snapshot else None,
         execution_trace=execution_trace,
         human_review_required=incident.human_review_required,
-        risk_rationale=incident.risk_rationale,
+        risk_rationale=correlation.display_risk(incident.risk_rationale, view),
     )
 
 
