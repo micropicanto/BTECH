@@ -27,7 +27,19 @@ database.SessionLocal = sessionmaker(
 from app.main import app
 
 
-client = TestClient(app)
+database.initialize()
+client = TestClient(app, base_url="https://testserver", headers={"X-SOC-Request":"1"})
+
+
+@pytest.fixture(scope="module", autouse=True)
+def authenticated():
+    import secrets
+    from app.auth import password_hash
+    password = secrets.token_urlsafe()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(settings, "soc_admin_password_hash", password_hash(password))
+        assert client.post("/api/auth/login", json=dict(username="admin", password=password)).status_code == 200
+        yield
 
 
 @pytest.fixture(autouse=True)

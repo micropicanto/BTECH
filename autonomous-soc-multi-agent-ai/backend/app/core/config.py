@@ -26,7 +26,9 @@ class Settings(BaseSettings):
     ollama_enabled: bool = False
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:3b"
-    wazuh_webhook_token: str = ""
+    soc_admin_password_hash: str = Field(default="", repr=False)
+    soc_analyst_password_hash: str = Field(default="", repr=False)
+    wazuh_webhook_token: str = Field(default="", repr=False)
 
     cors_origins: str = (
         "http://localhost:5173,"

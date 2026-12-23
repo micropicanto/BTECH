@@ -3,6 +3,14 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from app.knowledge import retrieval as knowledge
 import hashlib
+import secrets
+import time
+from fastapi.security import APIKeyHeader
+from sqlalchemy import Column, Integer, JSON
+from app.db.database import Base
+from app.services.inference import redact_sensitive_data
+
+
 import logging
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -40,6 +48,16 @@ from app.services import correlation
 from app.services.cti import record
 from app.services.assessment import assessment
 
+class Receipt(Base):
+    __tablename__ = "soc_wazuh_v1"
+    alert_id = Column(Integer, primary_key=True)
+    details = Column(JSON, nullable=False)
+    lease_until = Column(Integer, default=0, nullable=False)
+
+
+machine = APIKeyHeader(name="X-Wazuh-Token", auto_error=False)
+
+public = APIRouter()
 router = APIRouter()
 router.include_router(cti.router)
 
@@ -106,6 +124,8 @@ def _create_alert(
     try:
         db.flush()
         db.add(correlation.describe(alert,metadata))
+        if automatic_investigation:
+            db.add(Receipt(alert_id=alert.id, details=metadata or {}))
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -181,6 +201,7 @@ def _investigate_alert(
     db.commit()
     db.refresh(alert)
     return InvestigationRead(
+        created_at=incident.created_at,
         alert=alert,
         verdict=result.verdict,
         risk_level=result.risk_level,
@@ -203,6 +224,11 @@ def _investigate_alert(
         human_review_required=result.human_review_required,
         risk_rationale=result.risk_rationale,
     )
+
+
+def snapshot(db, incident):
+    stored = db.get(correlation.Snapshot, incident.investigation_id) if incident.investigation_id else None
+    return correlation.present(db, stored.data) if stored else None
 
 
 def _latest_investigation(
@@ -253,6 +279,7 @@ def _latest_investigation(
             detail="Stored investigation trace is malformed",
         )
     return InvestigationRead(
+        created_at=incident.created_at,
         alert=alert,
         verdict=incident.verdict,
         risk_level=incident.risk_level,
@@ -267,7 +294,7 @@ def _latest_investigation(
         investigation_id=incident.investigation_id,
         orchestration_engine=incident.orchestration_engine,
         graph_path=graph_path,
-        correlation=db.scalar(select(correlation.Snapshot.data).where(correlation.Snapshot.investigation_id==incident.investigation_id)),
+        correlation=snapshot(db, incident),
         cti=cti.saved(db, incident.id),
         assessment=assessment(alert.raw_message,json.loads(incident.ai_analysis) if incident.ai_analysis else None,incident.recommendation),
         retrieval=json.loads(incident.retrieval_snapshot) if incident.retrieval_snapshot else None,
@@ -277,7 +304,7 @@ def _latest_investigation(
     )
 
 
-@router.get("/health")
+@public.get("/health")
 def health():
 
     return {
@@ -329,6 +356,7 @@ def ai_status(db: Session = Depends(get_db)):
     )
     return {
         **configuration,
+        "wazuh": delivery_status(db),
         "persisted_correlation": db.scalar(select(correlation.Snapshot.investigation_id).where(correlation.Snapshot.data["status"].as_string().in_(["strong","weak","insufficient"])).limit(1)) is not None,
         "persisted_langgraph": has_persisted_graph(db),
         "last_inference_status": (
@@ -371,65 +399,85 @@ def create_alert(
     return _create_alert(db, payload.source, payload.raw_message)
 
 
-@router.post("/integrations/wazuh/webhook")
+def delivery_status(db):
+    if not settings.wazuh_webhook_token:
+        return "unavailable"
+    row = db.execute(select(Alert, Receipt).join(Receipt, Receipt.alert_id == Alert.id)
+                     .order_by(Alert.id.desc()).limit(1)).first()
+    if not row:
+        return "configured"
+    alert, receipt = row
+    state = alert.auto_investigation_status
+    if state == "failed" or (state == "in_progress" and receipt.lease_until < time.time()):
+        return "failed"
+    if (not receipt.details.get("contract") and state == "completed"
+            and alert.triage_inference_status == "success" and db.scalar(
+                select(Incident.id).where(Incident.alert_id == alert.id,
+                                          Incident.orchestration_engine == "langgraph").limit(1))):
+        return "verified"
+    return "received"
+
+
+@public.post("/integrations/wazuh/webhook", tags=["Wazuh Integration"])
 def wazuh_webhook(
     payload: dict,
     db: Session = Depends(get_db),
-    x_wazuh_token: str | None = Header(default=None),
+    x_wazuh_token: str | None = Depends(machine),
+    x_soc_contract_test: str | None = Header(default=None),
 ):
     if not settings.wazuh_webhook_token:
         raise HTTPException(
             status_code=503,
             detail="Wazuh webhook is not configured",
         )
-    if x_wazuh_token != settings.wazuh_webhook_token:
+    if not secrets.compare_digest((x_wazuh_token or "").encode(), settings.wazuh_webhook_token.encode()):
         raise HTTPException(status_code=401, detail="Invalid Wazuh webhook token")
 
-    rule = payload.get("rule") or {}
-    agent = payload.get("agent") or {}
-    data = payload.get("data") or {}
-    source = f"wazuh:{agent.get('name') or agent.get('id') or 'manager'}"
-    decoder = payload.get("decoder") or {}
-    raw_message = payload.get("full_log") or decoder.get("name")
-    if not raw_message:
-        raw_message = json.dumps(
-            {
-                "rule": rule,
-                "data": data,
-                "location": payload.get("location"),
-            },
-            separators=(",", ":"),
-        )
+    def fields(obj):
+        return obj if isinstance(obj, dict) else {}
 
-    event_id = payload.get("id") or payload.get("event_id")
-    source_event_id = None
-    if event_id is not None:
-        event_id = str(event_id).strip()
-        source_event_id = (
-            event_id
-            if len(event_id) <= 128
-            else hashlib.sha256(event_id.encode("utf-8")).hexdigest()
-        )
+    rule, agent, data = (fields(payload.get(k)) for k in ("rule","agent","data"))
+    system = fields(fields(data.get("win")).get("system"))
+    host = system.get("computer") or data.get("hostname") or agent.get("name")
+    source = f"wazuh:{agent.get('name') or agent.get('id') or 'manager'}"[:100]
+    raw_message = payload.get("full_log") or rule.get("description") or fields(payload.get("decoder")).get("name")
+    if not isinstance(raw_message, str) or not raw_message.strip():
+        raise HTTPException(422, "Missing log evidence")
+    raw_message = redact_sensitive_data(raw_message[:10000])[:10000]
+    if len(raw_message.strip()) < 3:
+        raise HTTPException(422, "Insufficient log evidence")
+    event_id = str(payload.get("id") or payload.get("event_id") or "").strip()
+    if len(event_id) > 128:
+        raise HTTPException(422, "Invalid event identifier")
+    source_event_id = event_id or hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    metadata = {"timestamp":payload.get("timestamp"), "host":host, "agent_id":agent.get("id"),
+                "agent_name":agent.get("name"), "rule_id":rule.get("id"), "level":rule.get("level"),
+                "account":data.get("dstuser") or data.get("srcuser"),
+                "source":data.get("srcip"), "destination":data.get("dstip"),
+                "contract":bool(x_soc_contract_test or not (event_id and rule.get("id") and agent and payload.get("timestamp")))}
+    if any(v is not None and (not isinstance(v,(str,int)) or len(str(v)) > 255) for v in metadata.values()):
+        raise HTTPException(422, "Invalid event fields")
     alert = _create_alert(
         db,
         source,
         str(raw_message),
         source_event_id=source_event_id,
         automatic_investigation=True,
-        metadata={"timestamp":payload.get("timestamp"),"host":agent.get("name"),
-                  "account":data.get("dstuser") or data.get("srcuser"),
-                  "source":data.get("srcip"),"destination":data.get("dstip")},
+        metadata=metadata,
     )
     investigation = None
     if alert.investigation_routed is not False:
+        # Serialize retries. A dead worker cannot outlive the 60-second function limit.
+        receipt = db.scalar(select(Receipt).where(Receipt.alert_id == alert.id).with_for_update())
+        db.refresh(alert)
         claimed = db.execute(
-            update(Alert)
-            .where(
-                Alert.id == alert.id,
-                Alert.auto_investigation_status == "pending",
-            )
+            update(Alert).where(Alert.id == alert.id,
+                Alert.auto_investigation_status.in_(["pending","failed","in_progress"]),
+                receipt is not None and receipt.lease_until <= time.time())
             .values(auto_investigation_status="in_progress")
         )
+        if claimed.rowcount and receipt:
+            receipt.lease_until = int(time.time()) + 75
         db.commit()
         db.refresh(alert)
         if claimed.rowcount == 1:
@@ -440,6 +488,7 @@ def wazuh_webhook(
                 failed_alert = db.get(Alert, alert.id)
                 if failed_alert:
                     failed_alert.auto_investigation_status = "failed"
+                    receipt.lease_until = 0
                     db.commit()
                     db.refresh(failed_alert)
                     alert = failed_alert
@@ -492,17 +541,18 @@ def list_alerts(
         .subquery()
     )
     rows = db.execute(
-        select(Alert, Incident, correlation.Member.case_id)
+        select(Alert, Incident, correlation.Member.case_id, Receipt.details)
+        .outerjoin(Receipt, Receipt.alert_id == Alert.id)
         .outerjoin(correlation.Member, Alert.id == correlation.Member.alert_id)
         .outerjoin(latest_incidents, Alert.id == latest_incidents.c.alert_id)
         .outerjoin(Incident, Incident.id == latest_incidents.c.incident_id)
         .order_by(Alert.id.desc())
     ).all()
     alerts = []
-    for alert, incident, case_id in rows:
+    for alert, incident, case_id, details in rows:
         payload = AlertRead.model_validate(alert).model_dump()
         payload.update(
-            case_id=case_id,
+            case_id=case_id, wazuh=details,
             latest_risk_level=incident.risk_level if incident else None,
             latest_verdict=incident.verdict if incident else None,
             latest_investigation_id=(
@@ -607,7 +657,7 @@ def get_investigation(
         investigation_id=incident.investigation_id,
         orchestration_engine=incident.orchestration_engine,
         graph_path=graph_path,
-        correlation=db.scalar(select(correlation.Snapshot.data).where(correlation.Snapshot.investigation_id==incident.investigation_id)),
+        correlation=snapshot(db, incident),
         cti=cti.saved(db, incident.id),
         assessment=assessment(alert.raw_message,json.loads(incident.ai_analysis) if incident.ai_analysis else None,incident.recommendation),
         retrieval=json.loads(incident.retrieval_snapshot) if incident.retrieval_snapshot else None,
@@ -727,11 +777,11 @@ def cases(offset: int = 0, case_id: str = "", db: Session = Depends(get_db)):
     rows = db.scalars(query.order_by(correlation.Case.updated.desc(),
         correlation.Case.id).offset(max(0,offset)).limit(21)).all()
     return {"more":len(rows)>20,"items":[dict(id=row.id,status=row.status,severity=row.severity,
-            updated=row.updated,**row.evidence) for row in rows[:20]]}
+            updated=row.updated,**correlation.present(db,row.evidence)) for row in rows[:20]]}
 
 
 @router.get("/alerts/{alert_id}/correlation")
 def event_review(alert_id: int, db: Session = Depends(get_db)):
     if not db.get(Alert,alert_id):
         raise HTTPException(status_code=404,detail="Alert not found")
-    return correlation.correlate(db,alert_id)
+    return correlation.present(db,correlation.correlate(db,alert_id))

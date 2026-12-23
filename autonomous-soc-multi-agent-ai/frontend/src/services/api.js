@@ -1,13 +1,8 @@
-const configuredApiBase = (import.meta.env.VITE_API_BASE_URL || "").trim();
-const apiBase = configuredApiBase
-  ? (configuredApiBase.startsWith("http")
-      ? configuredApiBase.replace(/\/$/, "")
-      : `https://${configuredApiBase.replace(/\/$/, "")}`)
-  : "";
-
-const apiRequest = async (path, options = {}) => {
-  const response = await fetch(`${apiBase}/api${path}`, {
+export const apiRequest = async (path, options = {}) => {
+  const response = await fetch(`/api${path}`, {
+    credentials: "same-origin",
     headers: {
+      "X-SOC-Request": "1",
       "Content-Type": "application/json",
       ...(options.headers || {}),
     },
@@ -15,6 +10,7 @@ const apiRequest = async (path, options = {}) => {
   });
 
   if (!response.ok) {
+    if (response.status === 401) window.dispatchEvent(new Event("soc-expired"));
     let message = `Request failed with status ${response.status}`;
     try {
       const body = await response.json();

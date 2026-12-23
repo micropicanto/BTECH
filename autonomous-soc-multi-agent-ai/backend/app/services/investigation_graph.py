@@ -404,12 +404,13 @@ def build_investigation_graph(orchestrator):
             findings = [r for r in state.get("cti",[]) if r["status"] in {"reported","no_detections","unknown"}]
             message = state["message"]
             context_rows = state.get("correlation",{}).get("timeline",[])
-            if len(context_rows)>1:
-                message += "\nPossible related activity. Verify independently: " + str([
+            if len(context_rows)>1 and all(e.get("occurred_at") for e in context_rows):
+                context_rows = sorted(context_rows, key=lambda e:e["occurred_at"])
+                message += "\nEvent-time order (never reorder or infer missing times). Verify independently: " + str([
                     (e["alert_id"],e["stage"],e["occurred_at"],e.get("shared",[])) for e in context_rows[:12]])
             if findings:
                 context = [f"{r['provider']} for {r['indicator']}: {r['detail']}" for r in findings[:8]]
-                message += "\nExternal reputation context (historical provider observations, not proof of compromise): " + " | ".join(context)
+                message += "\nExternal reputation context (historical provider observations, neither proof of compromise nor assurance of safety): " + " | ".join(context)
             args = (message, state["source"])
             outcome = orchestrator.model.run(*args, passages) if passages else orchestrator.model.run(*args)
             inference = outcome.inference
@@ -498,14 +499,23 @@ def build_investigation_graph(orchestrator):
             data = state.get("correlation",{})
             factors = [f"Initial priority {state['priority']}.", assessment.rationale]
             if data.get("status")=="strong":
-                stages = {e["stage"] for e in data["timeline"]}
+                events = sorted(data["timeline"], key=lambda e:e.get("occurred_at") or "")
+                ordered = [e.get("stage") or "Unclassified" for e in events]
+                stages = set(ordered)
                 if len(stages)>1 and stages.intersection({"Privilege change","File transfer"}):
                     assessment.level = "HIGH"
                 elif assessment.level=="LOW":
                     assessment.level = "MEDIUM"
-                factors.append("Possible sequence across matching entities: " + ", ".join(sorted(stages)) + ". Verify event ownership and authorization.")
+                if all(e.get("occurred_at") for e in events) and len({e["occurred_at"] for e in events}) == len(events):
+                    factors.append("Possible sequence across matching entities: " + " → ".join(ordered) + ". Verify event ownership and authorization.")
+                else:
+                    factors.append("Related observations. Relative order is uncertain.")
             else:
                 factors.append(data.get("reason","Correlation unavailable."))
+            if state["priority"] in ("HIGH","CRITICAL"):
+                factors.append("Keep the initial alert visible for human review. Reported severity alone is not independent corroboration.")
+            if any(r["status"]=="no_detections" for r in state.get("cti",[])):
+                factors.append("Zero detections do not establish benign activity or reduce assessed risk.")
             if any(r["status"]=="reported" for r in state.get("cti",[])):
                 factors.append("External reports require independent corroboration.")
             if (state.get("retrieval") or {}).get("mappings"):

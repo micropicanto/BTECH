@@ -210,9 +210,9 @@ export function IntegrationsPage({
         />
         <IntegrationRow
           name="Wazuh"
-          status="unverified"
-          detail="Inbound webhook capability exists; dashboard has no independent Wazuh connectivity check."
-          source="No status endpoint"
+          status={aiStatus?.wazuh || "unavailable"}
+          detail="Latest authenticated delivery. Contract tests do not verify manager delivery."
+          source="Persisted receipt and workflow"
         />
         <IntegrationRow
           name="RAG"

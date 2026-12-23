@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Wazuh 4.x custom Integrator. Forward selected lab alerts only."""
+import json
+import re
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def forward(path):
+    config = json.loads(Path("/var/ossec/etc/soc.json").read_text())
+    origin = config["origin"]
+    if not re.fullmatch(r"https://autonomous-soc-multi-agent-[a-z0-9-]+-the-team-8\.vercel\.app", origin):
+        raise ValueError("Expected protected team Preview")
+    with open(path, "rb") as stream:
+        body = stream.read(65537)
+    if len(body) > 65536 or not json.loads(body).get("id"):
+        raise ValueError("Invalid alert")
+    request = urllib.request.Request(origin + "/api/integrations/wazuh/webhook", data=body,
+        headers={"Content-Type":"application/json", "X-Wazuh-Token":config["token"],
+                 "x-vercel-protection-bypass":config["automation"]})
+    client = urllib.request.build_opener(NoRedirect)
+    for delay in (0, 5, 76):
+        time.sleep(delay)
+        try:
+            with client.open(request, timeout=65) as response:
+                result = json.load(response)
+            if result.get("accepted") and result.get("investigation_status") in {"completed","filtered"}:
+                return
+        except urllib.error.HTTPError as error:
+            if error.code in (400,401,403,404,413,422):
+                break
+        except (OSError, ValueError):
+            continue
+    raise RuntimeError("Delivery incomplete")
+
+
+if __name__ == "__main__":
+    try:
+        forward(sys.argv[1])
+    except Exception:
+        sys.exit("SOC delivery incomplete. Check integration configuration and replay the archived event.")

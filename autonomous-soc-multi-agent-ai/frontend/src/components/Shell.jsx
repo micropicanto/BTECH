@@ -1,3 +1,4 @@
+import { LogOut } from "lucide-react";
 import { aiHealth, slmHealth } from "../utils/providerStatus";
 import {
   Activity,
@@ -234,6 +235,9 @@ export function Topbar({
           title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
         >
           {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
+        <button type="button" className="icon-button" title="Sign out" aria-label="Sign out" onClick={() => window.dispatchEvent(new Event("soc-logout"))}>
+          <LogOut size={16} />
         </button>
         <button type="button" className="button button-primary new-alert-button" onClick={onNewAlert}>
           <Plus size={15} />

@@ -82,6 +82,10 @@ def describe(alert, metadata=None):
                 except ValueError:
                     continue
             entities[key] = value
+    if "host" not in entities:
+        named = re.search(r"(?i)\b(?:on|from|against|to)\s+(?:the\s+)?(?:server\s+)?([a-z0-9]+(?:-[a-z0-9]+)+(?:\.[a-z0-9-]+)*)\b",message)
+        if named and re.search(r"(?i)(?:server|srv|host|node|workstation|desktop|laptop|endpoint|vm|pc)",named[1]):
+            entities["host"] = named[1].lower()
     for kind,value,_ in extract(message):
         if kind in ("IPv4","IPv6","SHA256","SHA1","MD5","domain"):
             entities.setdefault(kind,value)
@@ -89,7 +93,7 @@ def describe(alert, metadata=None):
     fingerprint = hashlib.sha256((alert.source+" "+str(occurred)+" "+" ".join(message.split())).encode()).hexdigest()
     return Event(alert_id=alert.id, occurred=occurred, facts=dict(alert_id=alert.id,
         occurred_at=utc(dt) if occurred is not None else None, ingested_at=utc(alert.created_at),
-        stage=stage, category=alert.alert_type, entities=entities, fingerprint=fingerprint))
+        wazuh=metadata or None, stage=stage, category=alert.alert_type, entities=entities, fingerprint=fingerprint))
 
 
 def compare(left,right):
@@ -199,3 +203,18 @@ def save(db,incident,result):
                     db.add(Member(alert_id=key,case_id=case.id))
             data["case_id"]=case.id
     db.add(Snapshot(investigation_id=incident.investigation_id,data=data))
+
+
+def present(db, data):
+    """Enrich legacy displays without changing case membership or stored evidence."""
+    rows = data.get("timeline", [])
+    missing = [e["alert_id"] for e in rows if not e["entities"].get("host")]
+    inferred = {}
+    if missing:
+        for alert in db.scalars(select(Alert).where(Alert.id.in_(missing))):
+            name = describe(alert).facts["entities"].get("host")
+            if name:
+                inferred[alert.id] = name
+    return dict(data, timeline=[
+        dict(e, entities=dict(e["entities"], host=inferred[e["alert_id"]]), host_inferred=True)
+        if e["alert_id"] in inferred else e for e in rows])

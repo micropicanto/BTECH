@@ -32,7 +32,7 @@ export default function ThreatIntelligencePage() {
     groups.get(key).push(row);
   }
   return <div className="page-stack">
-    <PageHeader title="Threat intelligence" description="Indicator observations and provider reputation saved with investigations." />
+    <PageHeader title="Threat intelligence" description="Historical provider observations. Zero detections do not establish that activity is benign." />
     <section className="data-section indicator-section">
       <div className="cti-filters">
         <label>Indicator <input type="search" value={query.q} onChange={e => filter("q", e.target.value)} /></label>

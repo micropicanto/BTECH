@@ -653,3 +653,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .case-timeline ol { padding-left: 18px; }
 .case-timeline li, .case-panel section { padding-block: 9px; border-bottom: 1px solid var(--border-subtle); }
 .case-timeline a, .case-panel a, .indicator-table a { color: var(--text); text-decoration: underline; }
+
+.app-shell.access { display:grid; place-items:center; padding:20px; }
+.access form { width:min(380px,100%); border:1px solid var(--border); border-radius:14px; padding:32px; background:var(--surface); }
+.access h1 { font-size:22px; letter-spacing:-.04em; margin:16px 0 6px; }
+.access p { font-size:14px; color:var(--text-secondary); margin:0 0 24px; }
+.access label { display:block; font-size:13px; font-weight:550; }
+.access input { display:block; width:100%; margin:8px 0 18px; padding:11px; background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:6px; }
+.access .button { width:100%; min-height:42px; }

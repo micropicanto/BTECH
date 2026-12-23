@@ -1,4 +1,6 @@
 import os
+from threading import Lock
+from sqlalchemy import text
 from urllib.parse import urlsplit
 
 from sqlalchemy import create_engine
@@ -56,7 +58,26 @@ class Base(DeclarativeBase):
     pass
 
 
+_lock = Lock()
+_ready = None
+
+
+def initialize():
+    global _ready
+    with _lock:
+        if _ready is engine:
+            return
+        from app.db.migrations import migrate_database
+        with engine.begin() as connection:
+            if engine.dialect.name == "postgresql":
+                connection.execute(text("SELECT pg_advisory_xact_lock(770013)"))
+            Base.metadata.create_all(connection)
+        migrate_database(engine)
+        _ready = engine
+
+
 def get_db():
+    initialize()
     db = SessionLocal()
 
     try:

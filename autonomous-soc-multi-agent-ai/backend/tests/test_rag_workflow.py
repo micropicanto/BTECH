@@ -77,6 +77,8 @@ def test_snapshot_survives_retrieval_revision_change(monkeypatch):
     passage=dict(next(p for p in knowledge.corpus()[1].values() if p["source"]=="Project"),citation_id="S1")
     monkeypatch.setattr(knowledge,"search",lambda *_:dict(status="success",reason=None,backend="chroma",
         corpus_revision="snapshot-fixture",passages=[passage]))
+    from app.auth import current
+    monkeypatch.setitem(app.dependency_overrides,current,lambda:None)
     client=TestClient(app)
     alert=client.post("/api/alerts",json={"raw_message":"Unexpected privilege escalation reported","source":"local-test"}).json()
     path="/api/alerts/"+str(alert["id"])

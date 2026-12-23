@@ -229,6 +229,11 @@ export default function InvestigationWorkspace({
               </div>
             )
           )}
+          {activeTab === "Evidence" && result.cti?.length > 0 && <section>
+            <h3>Historical reputation</h3>
+            {result.cti.map((r,i) => <p key={i}>{r.provider} · {r.indicator} · {r.status} · {r.detail} · {r.cached ? "cached" : "recorded"} · {r.checked_at || "time unavailable"}</p>)}
+            <p>Zero detections do not establish benign activity.</p>
+          </section>}
           {activeTab === "Evidence" && (
             <div className="evidence-columns">
               <section>
