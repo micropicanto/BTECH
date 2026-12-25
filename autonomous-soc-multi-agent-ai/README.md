@@ -21,6 +21,8 @@ The system provides advisory recommendations and maintains human oversight for s
 
 ## Live Deployment
 
+Phase 7 runs on Vercel with a shared, authenticated analyst workspace. Sign in on the deployment you intend to use. Administrators can open **Settings → API Documentation** on the same host. No public registration or default credentials are provided.
+
 - **Dashboard:** [Autonomous SOC](https://autonomous-soc-multi-agent-ai.vercel.app/)
 - **API Documentation:** [FastAPI Swagger UI](https://autonomous-soc-multi-agent-ai.vercel.app/api/docs)
 
@@ -43,14 +45,16 @@ The system provides advisory recommendations and maintains human oversight for s
 - Human-in-the-loop decision-making.
 - Persistent PostgreSQL database.
 - Responsive SOC dashboard with dark and light themes.
-- Wazuh webhook integration with live delivery validation pending.
+- Authenticated Wazuh ingestion with a controlled manager-to-Preview demonstration.
 
 ## System Architecture
 
 ```mermaid
 flowchart TD
     A[Security Alerts] --> B[Alert Ingestion]
-    W[Wazuh token] --> B
+    W[Wazuh lab rule 110771] --> Relay[One-event relay to protected Preview]
+    Relay --> Hook[Authenticated webhook]
+    Hook --> B
     U[Dashboard] --> S[Neon session and role check]
     S --> M
     S --> D1[Protected evidence and reports]
@@ -75,11 +79,11 @@ flowchart TD
 
     H <--> R[AbuseIPDB and VirusTotal]
     I <--> P
-    K <--> S[(Vector Knowledge Base)]
+    K <--> V[(Hosted pgvector or local ChromaDB)]
 
     Q --> P
     P --> T[SOC Dashboard]
-    T --> U[Human Analyst Review]
+    T --> Review[Mandatory human review]
 ```
 
 The diagram represents the logical architecture. Conditional investigation routes may skip LLM inference, and unavailable services are explicitly identified in the execution trace.
@@ -118,7 +122,8 @@ The initial SLM classification and priority are stored separately from the final
 | Threat Intelligence | AbuseIPDB, VirusTotal |
 | Security Knowledge | MITRE ATT&CK, CISA, NIST, Defensive Playbooks |
 | Database | Neon PostgreSQL |
-| SIEM Integration | Wazuh |
+| SIEM Integration | Wazuh Manager 4.14.12, custom Integrator and authenticated webhook |
+| Access control | FastAPI role checks, PostgreSQL sessions, Secure HttpOnly cookies |
 | Deployment | Vercel |
 | Version Control | GitHub |
 
@@ -201,7 +206,7 @@ Supported execution statuses include:
 
 The investigation remains synchronous and request-scoped. Durable checkpoint-based execution and automatic resume are not currently implemented.
 
-The original Phase 3 graph export is available in [`docs/investigation-graph.mmd`](docs/investigation-graph.mmd). The architecture above reflects the subsequent development phases.
+The investigation graph is available in [`docs/investigation-graph.mmd`](docs/investigation-graph.mmd). The architecture above reflects the subsequent development phases.
 
 ## Retrieval-Augmented Generation
 
@@ -485,7 +490,7 @@ The thresholds support conservative filtering and investigation routing. They sh
 
 ## Running an Investigation
 
-1. Open the SOC dashboard.
+1. Sign in to the SOC dashboard as an analyst or administrator.
 2. Navigate to **Alerts**.
 3. Select **New alert**.
 4. Enter the alert source and security message.
@@ -494,7 +499,9 @@ The thresholds support conservative filtering and investigation routing. They sh
 7. Select **Investigate** to execute the investigation workflow.
 8. Review the available evidence, threat intelligence, retrieved knowledge, and AI reasoning.
 9. Examine related incidents and final risk.
-10. Download the investigation report.
+10. Check the investigation ID and download the matching report. A rerun creates a separate saved investigation. Each report distinguishes initial SLM triage from the selected reasoning outcome.
+
+The investigation workspace accepts `#/investigations/<alert-id>?run=<investigation-id>`. The API reads a specific run through `GET /api/alerts/{alert_id}/investigation?investigation_id={investigation_id}`. Omitting the ID selects the latest run. IDs are scoped to the given alert.
 
 Manual alerts require an explicit investigation action.
 
@@ -502,33 +509,13 @@ The Wazuh integration supports automatic investigation for routed alerts accordi
 
 ## Wazuh Integration
 
-The backend exposes the following webhook endpoint:
+The machine endpoint is `POST /api/integrations/wazuh/webhook`. Configure a separate high-entropy `WAZUH_WEBHOOK_TOKEN` for each environment. Send it in `X-Wazuh-Token` over HTTPS. Never use a browser session or put a token in a URL. Mark synthetic contract requests with `X-SOC-Contract-Test: 1`.
 
-```text
-POST /api/integrations/wazuh/webhook
-```
+In the [controlled lab](wazuh/README.md), an existing Kali Wazuh Manager detected a harmless text marker with rule 110771. The custom Integrator sent a restricted event through a single-use VirtualBox NAT relay to protected Preview. Vercel identity and webhook credentials remained on the Windows host. Only the dedicated lab event was eligible. The relay is Preview-only. Production has no continuously connected manager in this setup.
 
-Configure Wazuh to send alerts to:
+The manager and Preview both recorded event `1798206187.16185` as Preview alert **#19**. Analysts verified the saved nine-stage investigation, cited evidence, mandatory human review and report. This demonstrates a real manager processing a simulation. Production validation used a labeled contract event.
 
-```text
-https://<protected-preview-host>/api/integrations/wazuh/webhook
-```
-
-The webhook uses the private authentication header:
-
-```text
-X-Wazuh-Token
-```
-
-The configured token must match the backend `WAZUH_WEBHOOK_TOKEN`.
-
-Wazuh event identifiers are persisted to support duplicate-delivery protection.
-
-Routed alerts can enter the synchronous investigation workflow, while sufficiently supported benign alerts remain stored and manually investigable.
-
-Refer to [`wazuh/README.md`](wazuh/README.md) for integration instructions.
-
-**Current limitation:** The webhook implementation exists, but genuine Wazuh manager-to-application alert delivery still requires live end-to-end validation.
+The webhook stores triage before running the graph. Retry an interrupted delivery with the same source and event ID after the 75-second lease. Completed duplicates reuse the saved result. There is no always-on retry worker.
 
 ## Optional Local Ollama Demo
 
@@ -569,7 +556,11 @@ Vercel uses a temporary filesystem. SQLite is not supported as persistent produc
 
 Database migrations are additive and preserve historical alerts and investigation records.
 
-Use the isolated Neon Preview database and sensitive branch-scoped Vercel variables. Generate unique hashes locally with the bootstrap tool and transfer only the hashes via the protected settings UI. Set a separate random webhook token. Push phase7-final-preview to trigger Preview. Verify the environment scope before sign-in. The first database request creates the sessions, request budget and webhook receipt tables. Health does not connect to Neon. Production requires separate approval.
+Use separate Neon databases and sensitive Vercel variables for Production and protected Preview. The hosted service uses the existing pgvector corpus. For a local ChromaDB demonstration install the optional backend requirements in `requirements-chroma.txt` and select `SOC_VECTOR_BACKEND=chroma`. Local and hosted data stores are independent.
+
+Generate unique administrator credentials for each environment. From the backend virtual environment run `python -m tools.bootstrap admin` against a private local .env, then transfer only the resulting password hash to `SOC_ADMIN_PASSWORD_HASH` in the target settings. Use a separate password for the optional analyst role. Scope the webhook token and provider keys separately. Never place secrets in Vite variables.
+
+Push a development branch for protected Preview. Validate before merging to main for Production. Check that branch-specific credentials cover each new build. Verify counts and historical row checksums before and after migrations. Phase 7 adds session, request-budget and Wazuh receipt tables and a session-expiry index. Health does not connect to Neon.
 
 ## Security and Privacy
 
@@ -590,7 +581,7 @@ The platform incorporates the following safeguards:
 
 The platform does not automatically block IP addresses, disable accounts, remove files, or execute destructive endpoint actions.
 
-Phase 7 Preview uses one shared SOC workspace. The admin and analyst roles can investigate all alerts and export reports locally. Only admin can open Swagger, ReDoc and the schema. The static application shell contains no case data. The health route is public. The machine webhook has its own authentication.
+Phase 7 uses one shared SOC workspace per environment. The admin and analyst roles can investigate all alerts and export reports locally. Only admin can open Swagger, ReDoc and the schema. The static application shell contains no case data. The health route is public. The machine webhook has its own authentication.
 
 Sign in through the dashboard or POST /api/auth/login with JSON username and password. Send X-SOC-Request: 1 on browser writes. GET /api/auth/session returns role and expiry. POST /api/auth/logout revokes the session. Secure HttpOnly SameSite Strict cookies expire after eight hours. Hash rotation invalidates sessions on the updated deployment. Retire older deployments separately. Login attempts share a ten-attempt budget per role per five minutes. This can temporarily block legitimate users. Operational writes share 30 requests per role per minute. Payload limit is 64 KiB.
 
@@ -599,6 +590,8 @@ Use sanitized lab alerts only. Redaction is best effort. Raw manual evidence is 
 ## Evaluation and Validation
 
 Phase 7 local validation covered 57 focused backend tests, seven frontend tests and the Vite build. Synthetic webhook fixtures exercise authentication, retry and duplicate handling. They do not establish live manager delivery.
+
+The Groq correction passed 18 targeted inference and retrieval tests. Grounded requests specify all citation fields. A failed structured generation or invalid completion permits one JSON retry with the complete schema. Local validation rejects incomplete or malformed output. The UI and report show the persisted outcome for the selected run.
 
 ### SLM Classification Evaluation
 
@@ -684,21 +677,22 @@ The combined time excludes request overhead outside the recorded stages and repr
 | Phase 4 | RAG cybersecurity knowledge base | Completed |
 | Phase 5 | External threat intelligence | Completed |
 | Phase 6 | Event correlation and intelligent risk assessment | Completed |
-| Phase 7 | Live integration, authentication, and final validation | Protected Preview, manager validation pending |
+| Phase 7 | Live integration, authentication, and final validation | Released to Production, controlled manager delivery verified in Preview |
 
-Phases 1–6 have been deployed and validated using reported synthetic tests.
+Phases 1–7 are deployed. Validation uses controlled examples and does not establish detection accuracy on live enterprise traffic.
 
 No additional expenditure was reported during these development phases. External services remain subject to their respective free-tier limits and availability.
 
 ## Limitations and Future Work
 
-- Genuine Wazuh alert delivery requires live end-to-end verification.
+- Wazuh manager delivery was verified for one controlled Preview event. Continuous Production forwarding remains untested.
+- Groq occasionally returns a response that fails validation. The saved run records `malformed_response` and `rule_based_fallback`. A later successful run leaves that history intact.
 - Single-workspace role accounts do not provide individual audit attribution or tenant boundaries.
 - Broader evaluation using representative security datasets is required.
 - SLM-based routing should be compared against LLM-only and rule-based investigation baselines.
 - Hostname extraction, chronological explanations, and timestamp presentation require further refinement.
 - Knowledge retrieval coverage is limited by the curated corpus.
-- Hosted pgvector differs from the originally proposed local vector database architecture and should be documented in the academic evaluation.
+- Hosted retrieval uses Neon pgvector. Local ChromaDB remains available for demonstrations.
 - External threat intelligence is limited by provider availability, quotas, and privacy policies.
 - AI-generated findings require human validation.
 - Durable investigation checkpointing and automatic resume are not implemented.
