@@ -57,6 +57,7 @@ function readRoute() {
     alertId: requestedPage === "investigations" && Number.isInteger(numericId) && numericId > 0
       ? numericId
       : null,
+    runId: params.get("run"),
     priority: params.get("priority") ?? "all",
     review: params.get("review") === "true",
   };
@@ -66,6 +67,10 @@ function responseError(label, result) {
   return result.status === "rejected"
     ? `${label}: ${result.reason?.message ?? "Request failed"}`
     : null;
+}
+
+function runKey(alert, runId) {
+  return [alert?.id, runId || alert?.latest_investigation_id || "legacy"].join(":");
 }
 
 function attachAlert(result, alert) {
@@ -111,6 +116,7 @@ export default function App({ role }) {
     const alertId = options.alertId ? `/${options.alertId}` : "";
     const params = new URLSearchParams();
     if (options.priority && options.priority !== "all") params.set("priority", options.priority);
+    if (options.runId) params.set("run", options.runId);
     if (options.review) params.set("review", "true");
     const query = params.toString();
     const hash = `#/${page}${alertId}${query ? `?${query}` : ""}`;
@@ -199,7 +205,9 @@ export default function App({ role }) {
     () => alerts.find((alert) => alert.id === route.alertId) ?? null,
     [alerts, route.alertId],
   );
-  const workspaceResult = route.alertId ? investigationCache[route.alertId] ?? null : null;
+  const selectedRun = route.runId || selectedAlert?.latest_investigation_id;
+  const selectedKey = runKey(selectedAlert, selectedRun);
+  const workspaceResult = selectedAlert ? investigationCache[selectedKey] ?? null : null;
   const graphVerified = aiStatus?.persisted_langgraph === true;
 
   useEffect(() => {
@@ -209,7 +217,7 @@ export default function App({ role }) {
       setWorkspaceError("");
       return;
     }
-    if (investigationCache[alertId]) {
+    if (investigationCache[selectedKey]) {
       setWorkspaceLoading(false);
       setWorkspaceError("");
       return;
@@ -218,12 +226,12 @@ export default function App({ role }) {
     let active = true;
     setWorkspaceLoading(true);
     setWorkspaceError("");
-    getAlertInvestigation(alertId)
+    getAlertInvestigation(alertId, selectedRun)
       .then((result) => {
         if (active) {
           setInvestigationCache((current) => ({
             ...current,
-            [alertId]: attachAlert(result, selectedAlert),
+            [selectedKey]: attachAlert(result, selectedAlert),
           }));
         }
       })
@@ -236,22 +244,22 @@ export default function App({ role }) {
     return () => {
       active = false;
     };
-  }, [route.alertId, loading, selectedAlert, investigationCache]);
+  }, [route.alertId, loading, selectedAlert, investigationCache, selectedKey, selectedRun]);
 
   useEffect(() => {
     if (route.page !== "agent-activity" || loading) return undefined;
     const targets = alerts.filter((alert) => alert.status === "investigated").slice(0, 8);
-    const missing = targets.filter((alert) => !investigationCache[alert.id]);
+    const missing = targets.filter((alert) => !investigationCache[runKey(alert)]);
     let active = true;
     setActivityLoading(missing.length > 0);
     setActivityError("");
 
     if (!missing.length) {
-      setActivityInvestigations(targets.map((alert) => investigationCache[alert.id]).filter(Boolean));
+      setActivityInvestigations(targets.map((alert) => investigationCache[runKey(alert)]).filter(Boolean));
       return undefined;
     }
 
-    Promise.allSettled(missing.map((alert) => getAlertInvestigation(alert.id)))
+    Promise.allSettled(missing.map((alert) => getAlertInvestigation(alert.id, alert.latest_investigation_id)))
       .then((results) => {
         if (!active) return;
         const loaded = [];
@@ -264,10 +272,10 @@ export default function App({ role }) {
         });
         setInvestigationCache((current) => ({
           ...current,
-          ...Object.fromEntries(loaded.map((item) => [item.alert.id, item])),
+          ...Object.fromEntries(loaded.map((item) => [runKey(item.alert), item])),
         }));
         setActivityInvestigations([
-          ...targets.map((alert) => investigationCache[alert.id]).filter(Boolean),
+          ...targets.map((alert) => investigationCache[runKey(alert)]).filter(Boolean),
           ...loaded,
         ]);
         if (errors.length) setActivityError(errors.join(" · "));
@@ -282,7 +290,7 @@ export default function App({ role }) {
   }, [route.page, loading, alerts, investigationCache]);
 
   const openAlert = useCallback((alert) => {
-    navigate("investigations", { alertId: alert.id });
+    navigate("investigations", { alertId: alert.id, runId: alert.latest_investigation_id });
   }, [navigate]);
 
   const runInvestigation = useCallback(async (alertId) => {
@@ -291,9 +299,11 @@ export default function App({ role }) {
     setInvestigationError("");
     try {
       const result = await investigateAlert(alertId);
-      setInvestigationCache((current) => ({ ...current, [alertId]: result }));
+      result.alert = { ...alerts.find(item => item.id === alertId), ...result.alert };
+      result.alert.wazuh = alerts.find(item => item.id === alertId)?.wazuh ?? result.alert.wazuh;
+      setInvestigationCache((current) => ({ ...current, [runKey(result.alert, result.investigation_id)]: result }));
       await refresh();
-      navigate("investigations", { alertId });
+      navigate("investigations", { alertId, runId: result.investigation_id });
       return true;
     } catch (error) {
       setInvestigationError(error.message || "The investigation request failed.");
@@ -301,7 +311,7 @@ export default function App({ role }) {
     } finally {
       setInvestigatingId(null);
     }
-  }, [investigatingId, navigate, refresh]);
+  }, [investigatingId, navigate, refresh, alerts]);
 
   const submitAlert = useCallback(async (payload) => {
     setCreatingAlert(true);
@@ -321,10 +331,10 @@ export default function App({ role }) {
 
   const downloadReport = useCallback(async (alert) => {
     try {
-      const saved = investigationCache[alert.id] ?? await getAlertInvestigation(alert.id);
+      const saved = investigationCache[runKey(alert)] ?? await getAlertInvestigation(alert.id, alert.latest_investigation_id);
       const result = attachAlert(saved, alert);
-      if (!investigationCache[alert.id]) {
-        setInvestigationCache((current) => ({ ...current, [alert.id]: result }));
+      if (!investigationCache[runKey(alert)]) {
+        setInvestigationCache((current) => ({ ...current, [runKey(alert)]: result }));
       }
       downloadInvestigation(result);
     } catch (error) {
@@ -336,10 +346,10 @@ export default function App({ role }) {
     if (!route.alertId) return;
     setInvestigationCache((current) => {
       const next = { ...current };
-      delete next[route.alertId];
+      delete next[selectedKey];
       return next;
     });
-  }, [route.alertId]);
+  }, [selectedKey]);
 
   let pageContent;
   if (route.alertId) {
@@ -362,7 +372,7 @@ export default function App({ role }) {
             onBack={() => navigate("investigations")}
             onInvestigate={runInvestigation}
             investigating={investigatingId != null}
-            onDownload={() => selectedAlert && downloadReport(selectedAlert)}
+            onDownload={() => workspaceResult && downloadInvestigation(workspaceResult)}
           />
         )}
       </>
@@ -476,6 +486,7 @@ export default function App({ role }) {
       />
       <div className={`main-column${sidebarCollapsed ? " main-column-collapsed" : ""}`}>
         <Topbar
+          selectedRun={route.alertId ? workspaceResult : undefined}
           page={route.page}
           onOpenMobileNav={() => setMobileNavOpen(true)}
           onToggleTheme={() => setTheme((value) => value === "dark" ? "light" : "dark")}

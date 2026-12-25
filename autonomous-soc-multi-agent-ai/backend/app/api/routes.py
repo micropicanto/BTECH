@@ -600,16 +600,17 @@ def investigate(
 def get_investigation(
     alert_id: int,
     db: Session = Depends(get_db),
+    investigation_id: str | None = None,
 ):
+    """Read the specified run for this alert, or its latest saved run when omitted."""
     alert = db.get(Alert, alert_id)
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
 
-    incident = db.scalar(
-        select(Incident)
-        .where(Incident.alert_id == alert_id)
-        .order_by(Incident.id.desc())
-    )
+    query = select(Incident).where(Incident.alert_id == alert_id)
+    if investigation_id is not None:
+        query = query.where(Incident.investigation_id == investigation_id)
+    incident = db.scalar(query.order_by(Incident.id.desc()).limit(1))
     if not incident:
         raise HTTPException(status_code=404, detail="Investigation not found")
 

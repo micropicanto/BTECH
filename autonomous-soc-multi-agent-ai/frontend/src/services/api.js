@@ -52,8 +52,14 @@ export const investigateAlert = (alertId) =>
     method: "POST",
   });
 
-export const getAlertInvestigation = (alertId) =>
-  apiRequest(`/alerts/${alertId}/investigation`);
+export const getAlertInvestigation = async (alertId, runId) => {
+  const query = runId ? "?investigation_id=" + encodeURIComponent(runId) : "";
+  const saved = await apiRequest(`/alerts/${alertId}/investigation${query}`);
+  if (saved.alert_id !== alertId || (runId && saved.investigation_id !== runId)) {
+    throw new Error("Saved investigation does not match the selected run.");
+  }
+  return saved;
+};
 
 export const getKnowledge = () => apiRequest("/knowledge");
 export const searchKnowledge = query => apiRequest("/knowledge/search", { method: "POST", body: JSON.stringify({query}) });

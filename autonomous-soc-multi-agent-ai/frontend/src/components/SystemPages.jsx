@@ -52,6 +52,7 @@ function InvestigationList({ alerts, onOpen, onDownload, reports = false }) {
                       #{alert.id}
                     </button>
                     <span className="table-secondary">{alert.source}</span>
+                    {alert.latest_investigation_id && <span className="table-secondary mono" title={alert.latest_investigation_id}>Run {alert.latest_investigation_id.slice(0,8)}</span>}
                   </td>
                   <td data-label="Classification">{alert.alert_type}</td>
                   <td data-label="Priority">
