@@ -1,3 +1,4 @@
+import { LogOut } from "lucide-react";
 import { aiHealth, slmHealth } from "../utils/providerStatus";
 import {
   Activity,
@@ -186,11 +187,14 @@ export function Topbar({
   refreshing,
   onNewAlert,
   aiStatus,
+  selectedRun,
   slmStatus,
 }) {
   const [title, description] = pageMeta[page] ?? pageMeta.overview;
   const slmState = slmHealth(slmStatus);
-  const aiState = aiHealth(aiStatus);
+  const inWorkspace = selectedRun !== undefined;
+  const provider = inWorkspace ? selectedRun?.ai_provider : aiStatus?.provider;
+  const aiState = inWorkspace ? selectedRun?.inference_status ?? "unknown" : aiHealth(aiStatus);
   return (
     <header className="topbar">
       <div className="topbar-title-group">
@@ -208,12 +212,12 @@ export function Topbar({
         </div>
       </div>
       <div className="topbar-actions">
-        <div className="topbar-status" aria-label="Last observed inference" title="Inference badges reflect recorded outcomes. Current availability can change.">
+        <div className="topbar-status" aria-label="Inference status" title={inWorkspace ? "LLM status for the selected investigation" : "Latest workspace-wide inference. Current availability can change."}>
           <StatusTag compact status={slmState}>
             SLM · {slmState}
           </StatusTag>
           <StatusTag compact status={aiState}>
-            {aiStatus?.provider === "groq" ? "Groq" : "LLM"} · {aiState}
+            {provider === "groq" ? "Groq" : "LLM"} · {inWorkspace && selectedRun?.investigation_mode === "rule_based_fallback" ? "fallback" : aiState}
           </StatusTag>
         </div>
         <button
@@ -234,6 +238,9 @@ export function Topbar({
           title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
         >
           {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
+        <button type="button" className="icon-button" title="Sign out" aria-label="Sign out" onClick={() => window.dispatchEvent(new Event("soc-logout"))}>
+          <LogOut size={16} />
         </button>
         <button type="button" className="button button-primary new-alert-button" onClick={onNewAlert}>
           <Plus size={15} />

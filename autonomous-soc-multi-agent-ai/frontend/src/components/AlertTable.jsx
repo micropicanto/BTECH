@@ -227,6 +227,7 @@ export default function AlertTable({
                   >
                     #{alert.id}
                   </button>
+                  {alert.case_id && <a className="text-link" href={"#/incidents?case="+encodeURIComponent(alert.case_id)}>Incident {alert.case_id.slice(0,8)}</a>}
                 </td>
                 <td data-label="Time" className="mono table-time" title={alert.created_at}>
                   {formatTime(alert.created_at)}

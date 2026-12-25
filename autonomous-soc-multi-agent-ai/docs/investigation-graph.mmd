@@ -15,7 +15,9 @@ graph TD;
 	decision_recommendation(decision_recommendation)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> log_analysis;
-	investigation -.-> llm_reasoning;
+	investigation -. retrieval enabled .-> knowledge_retrieval;
+	knowledge_retrieval --> llm_reasoning;
+	investigation -. retrieval disabled .-> llm_reasoning;
 	investigation -. &nbsp;rule_based_only&nbsp; .-> risk_assessment;
 	llm_reasoning --> risk_assessment;
 	log_analysis --> threat_intelligence;

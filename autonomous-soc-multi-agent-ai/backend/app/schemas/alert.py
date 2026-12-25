@@ -22,6 +22,7 @@ class AgentExecutionTraceRead(BaseModel):
 
 
 class AlertCreate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples":[{"source":"lab","raw_message":"Failed login on lab-server from 192.0.2.10"}]})
 
     source: str = Field(default="manual", max_length=100)
 
@@ -41,6 +42,8 @@ class AlertCreate(BaseModel):
 
 
 class AlertRead(BaseModel):
+    source_event_id: str | None = None
+    wazuh: dict | None = None
     case_id: str | None = None
 
     id: int
@@ -107,6 +110,7 @@ class AlertRead(BaseModel):
 
 
 class InvestigationRead(BaseModel):
+    created_at: datetime | None = None
 
     alert: AlertRead
 

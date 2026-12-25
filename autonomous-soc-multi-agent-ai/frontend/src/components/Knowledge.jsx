@@ -5,7 +5,7 @@ import { formatDuration } from "../utils/duration";
 
 function Source({ passage }) {
   const label = passage.technique ? passage.technique + " · " + passage.title : passage.title;
-  return passage.url ? <a className="text-link" href={passage.url} rel="noreferrer" target="_blank">{label}</a> : <strong>{label}</strong>;
+  return /^https:\/\/attack\.mitre\.org\//.test(passage.url) ? <a className="text-link" href={passage.url} rel="noreferrer" target="_blank">{label}</a> : <strong>{label}</strong>;
 }
 
 function Passage({ passage }) {
@@ -31,10 +31,10 @@ export function Grounding({ result }) {
         <p>{c.origin} · Background guidance for analyst review</p><Passage passage={p} /></details>;
     })}
     {(r.mappings ?? []).map(m => <article className="knowledge-passage" key={m.technique}>
-      <strong>{m.status} · <a href={m.url} target="_blank" rel="noreferrer">{m.technique} {m.name}</a> [{m.citation_id}]</strong>
+      <strong>Evidence-supported candidate · {m.status} · <a href={/^https:\/\/attack\.mitre\.org\//.test(m.url) ? m.url : undefined} target="_blank" rel="noreferrer">{m.technique} {m.name}</a> [{m.citation_id}]</strong>
       <p>Reported observation: {m.observation}</p><p>{m.rationale} · {m.tactics.join(", ")}</p></article>)}
     {r.status === "success" && !r.mappings?.length && <p>Insufficient evidence for a technique mapping.</p>}
-    {r.passages?.length > 0 && <details><summary>All saved passages ({r.passages.length})</summary>
+    {r.passages?.length > 0 && <details><summary>Retrieved definitions and guidance only ({r.passages.length})</summary>
       {r.passages.map(p => <Passage key={p.id} passage={p} />)}</details>}
   </section>;
 }

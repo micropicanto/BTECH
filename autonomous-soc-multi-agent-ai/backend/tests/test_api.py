@@ -27,7 +27,19 @@ database.SessionLocal = sessionmaker(
 from app.main import app
 
 
-client = TestClient(app)
+database.initialize()
+client = TestClient(app, base_url="https://testserver", headers={"X-SOC-Request":"1"})
+
+
+@pytest.fixture(scope="module", autouse=True)
+def authenticated():
+    import secrets
+    from app.auth import password_hash
+    password = secrets.token_urlsafe()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(settings, "soc_admin_password_hash", password_hash(password))
+        assert client.post("/api/auth/login", json=dict(username="admin", password=password)).status_code == 200
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -359,3 +371,20 @@ def test_wazuh_event_id_deduplicates_automatic_investigation(monkeypatch):
             .count()
             == 1
         )
+
+
+def test_selected_run_stays_bound_to_alert():
+    def create():
+        return client.post("/api/alerts", json={"raw_message":"Repeated failed SSH logins on test-server"}).json()["id"]
+
+    first, other = create(), create()
+    path = f"/api/alerts/{first}"
+    older = client.post(path + "/investigate").json()["investigation_id"]
+    newer = client.post(path + "/investigate").json()["investigation_id"]
+    assert older != newer
+    assert client.get(path + "/investigation").json()["investigation_id"] == newer
+    query = {"investigation_id":older}
+    selected = client.get(path + "/investigation", params=query).json()
+    assert selected["investigation_id"] == older and selected["human_review_required"]
+    assert client.get(f"/api/alerts/{other}/investigation", params=query).status_code == 404
+    assert client.get(path + "/investigation", params={"investigation_id":"missing"}).status_code == 404

@@ -120,6 +120,8 @@ def redact_sensitive_data(value: str) -> str:
     redacted = _API_TOKEN.sub("[REDACTED_API_KEY]", redacted)
     redacted = _JWT.sub("[REDACTED_TOKEN]", redacted)
     redacted = _URI_CREDENTIALS.sub(r"\1[REDACTED]@", redacted)
+    redacted = re.sub(r"(?i)(https?://[^\s/?#]+)[/?#]\S+",r"\1/[redacted]",redacted)
+    redacted = re.sub(r"(?im)\b(?:x-wazuh-token|cookie|set-cookie|authorization)\s*[:=][^\n]+","[redacted header]",redacted)
     return _EMAIL_ADDRESS.sub("[REDACTED_EMAIL]", redacted)
 
 

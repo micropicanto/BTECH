@@ -52,6 +52,7 @@ function InvestigationList({ alerts, onOpen, onDownload, reports = false }) {
                       #{alert.id}
                     </button>
                     <span className="table-secondary">{alert.source}</span>
+                    {alert.latest_investigation_id && <span className="table-secondary mono" title={alert.latest_investigation_id}>Run {alert.latest_investigation_id.slice(0,8)}</span>}
                   </td>
                   <td data-label="Classification">{alert.alert_type}</td>
                   <td data-label="Priority">
@@ -210,9 +211,9 @@ export function IntegrationsPage({
         />
         <IntegrationRow
           name="Wazuh"
-          status="unverified"
-          detail="Inbound webhook capability exists; dashboard has no independent Wazuh connectivity check."
-          source="No status endpoint"
+          status={aiStatus?.wazuh || "unavailable"}
+          detail="Latest authenticated delivery. Contract tests do not verify manager delivery."
+          source="Persisted receipt and workflow"
         />
         <IntegrationRow
           name="RAG"
@@ -244,7 +245,7 @@ export function IntegrationsPage({
   );
 }
 
-export function SettingsPage({ theme, onThemeChange, slmStatus, aiStatus }) {
+export function SettingsPage({ role, theme, onThemeChange, slmStatus, aiStatus }) {
   return (
     <div className="page-stack">
       <PageHeader
@@ -271,6 +272,14 @@ export function SettingsPage({ theme, onThemeChange, slmStatus, aiStatus }) {
             ))}
           </div>
         </div>
+        {role === "admin" && (
+          <div className="settings-group">
+            <div><h3>Developer tools</h3><p>Explore and test the API with your current administrator session.</p></div>
+            <a className="button" href="/api/docs" target="_blank" rel="noopener">
+              API Documentation <ExternalLink size={14} aria-hidden="true" />
+            </a>
+          </div>
+        )}
         <div className="settings-group">
           <div><h3>Alert triage</h3><p>Configured classifier metadata</p></div>
           <dl className="detail-list">

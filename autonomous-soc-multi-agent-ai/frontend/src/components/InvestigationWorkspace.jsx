@@ -168,6 +168,11 @@ export default function InvestigationWorkspace({
       </section>
 
       <section className="investigation-workspace-panel">
+        {result && <div className="source-meta-row" style={{overflowWrap:"anywhere"}}>
+          <span>Investigation <strong>{result.investigation_id ?? "Legacy"}</strong></span>
+          <span>{formatTime(result.created_at)}</span>
+          <span>{result.investigation_mode} · {result.inference_status}</span>
+        </div>}
         <div className="investigation-kv-grid">
           <KeyValue label="Initial priority" value={alert.priority} tone={`severity-text-${String(alert.priority).toLowerCase()}`} />
           <KeyValue label="Final investigation risk" value={risk ?? "Not investigated"} />
@@ -229,6 +234,11 @@ export default function InvestigationWorkspace({
               </div>
             )
           )}
+          {activeTab === "Evidence" && result.cti?.length > 0 && <section>
+            <h3>Historical reputation</h3>
+            {result.cti.map((r,i) => <p key={i}>{r.provider} · {r.indicator} · {r.status} · {r.detail} · {r.cached ? "cached" : "recorded"} · {r.checked_at || "time unavailable"}</p>)}
+            <p>Zero detections do not establish benign activity.</p>
+          </section>}
           {activeTab === "Evidence" && (
             <div className="evidence-columns">
               <section>

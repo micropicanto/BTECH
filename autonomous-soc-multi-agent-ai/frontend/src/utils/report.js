@@ -5,7 +5,7 @@ function providerName(provider) {
 
 function formatInferenceStatus(status) {
   return ({
-    success: "last inference succeeded",
+    success: "inference succeeded",
     not_run: "no inference run yet",
     disabled: "disabled; rule-based mode",
     missing_api_key: "API key missing; rule-based fallback",
@@ -27,6 +27,9 @@ export function downloadInvestigation(result) {
     "",
     `Alert: #${alert.id ?? "not recorded"}`,
     `Source: ${alert.source ?? "unknown"}`,
+    ...(alert.source_event_id ? ["Source event ID: " + alert.source_event_id] : []),
+    ...(alert.wazuh ? ["Wazuh rule: " + alert.wazuh.rule_id + " · Level: " + alert.wazuh.level,
+      "Occurred: " + (alert.wazuh.timestamp || "not recorded")] : []),
     `Created: ${alert.created_at ?? "not recorded"}`,
     `Classification: ${alert.alert_type ?? "not recorded"}`,
     `Initial priority: ${alert.priority ?? "not recorded"}`,
@@ -38,8 +41,11 @@ export function downloadInvestigation(result) {
     `AI provider: ${providerName(result.ai_provider)}`,
     `AI model: ${result.ai_model ?? "none"}`,
     `Inference mode: ${result.investigation_mode ?? "not recorded"}`,
-    `Inference status: ${formatInferenceStatus(result.inference_status)}`,
+    `LLM inference status: ${result.inference_status ?? "not recorded"} · ${formatInferenceStatus(result.inference_status)}`,
     "",
+    "Investigation time: " + (result.created_at || "not recorded"),
+    ...(result.cti?.length ? ["Historical provider observations. Zero detections do not establish benign activity.",
+      ...result.cti.map(r => [r.provider,r.indicator,r.status,r.detail,r.cached ? "cached" : "recorded",r.checked_at || "time unavailable"].join(" · "))] : []),
     "Workflow path:",
     ...((result.graph_path ?? []).map((name, index) => `${index + 1}. ${name}`)),
     "",
@@ -56,7 +62,7 @@ export function downloadInvestigation(result) {
     `Model: ${alert.triage_model_id ?? "not recorded"}`,
     `Revision: ${alert.triage_model_revision ?? "not recorded"}`,
     `Inference mode: ${alert.triage_inference_mode ?? "not recorded"}`,
-    `Inference status: ${alert.triage_inference_status ?? "not recorded"}`,
+    `Triage inference status: ${alert.triage_inference_status ?? "not recorded"}`,
     `Semantic score: ${alert.triage_score == null ? "not recorded" : `${Number(alert.triage_score).toFixed(3)} (not a calibrated probability)`}`,
     `Inference latency: ${alert.triage_latency_ms == null ? "not recorded" : `${Number(alert.triage_latency_ms).toFixed(1)} ms`}`,
     `Routing reason: ${alert.routing_reason ?? "not recorded"}`,
@@ -66,7 +72,7 @@ export function downloadInvestigation(result) {
     `Summary: ${result.summary ?? "Not recorded"}`,
     `Investigation assessment: ${result.assessment?.summary ?? "Not recorded"}`,
     `Assessment basis: ${result.assessment?.basis ?? "Not recorded"}`,
-    `Recommendation: ${result.assessment?.recommendation ?? result.recommendation ?? "Not recorded"}`,
+    `Recommendation: ${result.correlation?.case_id ? result.recommendation : result.assessment?.recommendation || result.recommendation || "Not recorded"}`,
     `Risk rationale: ${result.risk_rationale ?? "Not recorded"}`,
     "",
     "Observed evidence and coverage limitations (not independently verified):",
@@ -127,7 +133,7 @@ export function downloadInvestigation(result) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `autonomous-soc-investigation-${alert.id ?? "report"}.txt`;
+  link.download = `autonomous-soc-investigation-${alert.id ?? "report"}-${result.investigation_id ?? "legacy"}.txt`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
