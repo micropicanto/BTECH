@@ -267,3 +267,46 @@ def test_groq_retries_only_structured_generation_failure(monkeypatch, caplog):
     assert run_inference("Repeated failed logins", "fixture").status == "success"
     assert formats == ["json_schema", "json_object"]
     assert "json_validate_failed" in caplog.text and "private fixture" not in caplog.text
+
+
+def test_grounded_retry_preserves_contract(monkeypatch, caplog):
+    import json
+    requests = []
+
+    def respond(request):
+        requests.append(json.loads(request.content))
+        if len(requests) == 1:
+            return httpx.Response(400, json={"error": {"code": "json_validate_failed"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": VALID_ANALYSIS}}]})
+
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    monkeypatch.setattr("app.services.inference.httpx.Client", lambda timeout: client)
+    configure_groq(monkeypatch)
+    passage = dict(citation_id="S1", title="Test", text="Private passage")
+    result = run_inference("Test alert", "fixture", [passage])
+    assert result.status == "success" and len(requests) == 2
+    schema = requests[0]["response_format"]["json_schema"]["schema"]
+    assert json.dumps(schema, separators=(",", ":")) in requests[1]["messages"][0]["content"]
+    assert "Private passage" not in caplog.text
+
+
+def test_truncated_then_invalid_selection_stops_without_logging_content(monkeypatch, caplog):
+    import json
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        data = json.loads(VALID_ANALYSIS)
+        if len(calls) == 2:
+            data["source_selections"] = [{"private_field": "private value"}]
+        choice = {"finish_reason": "length" if len(calls) == 1 else "stop",
+                  "message": {"content": json.dumps(data)}}
+        return httpx.Response(200, json={"choices": [choice]})
+
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    monkeypatch.setattr("app.services.inference.httpx.Client", lambda timeout: client)
+    configure_groq(monkeypatch)
+    result = run_inference("Test alert", "fixture", [dict(citation_id="S1", title="T", text="T")])
+    assert len(calls) == 2 and result.status == "malformed_response" and result.analysis is None
+    assert "truncated" in caplog.text and "field=source_selections" in caplog.text
+    assert "private" not in caplog.text
